@@ -20,76 +20,114 @@ use Illuminate\Support\Facades\DB;
 class TimeSheetController extends Controller
 {
     public function index(Request $request)
-{
-    if (Auth::user()->can('Manage TimeSheet')) {
-        $employeesList = [];
-        $timesheets = TimeSheet::with(['employee', 'client', 'project']);
-        $clients = Client::pluck('client_name', 'id')->prepend('All', '');
-        $projects = Project::pluck('project_name', 'id')->prepend('All', '');
+    {
+        if (Auth::user()->can('Manage TimeSheet')) {
+            $employeesList = [];
+            $timesheets = TimeSheet::with(['employee', 'client', 'project']);
+            $clients = Client::pluck('client_name', 'id')->prepend('All', '');
+            $projects = Project::pluck('project_name', 'id')->prepend('All', '');
 
-        if (Auth::user()->type == 'employee') {
-            $employeeId = Auth::user()->id;
-            $employeesList = Employee::where('user_id', $employeeId)->first();
+            $perPage = (int) $request->input('per_page', 50);
+            if (!in_array($perPage, [25, 50, 100], true)) {
+                $perPage = 50;
+            }
 
-            // If dates are selected, filter timesheets and show total of date range
-            if ($request->filled('start_date') || $request->filled('end_date')) {
-                $startDate = $request->start_date ?? now()->format('Y-m-d');
-                $endDate = $request->end_date ?? now()->format('Y-m-d');
+            $hasExplicitDateFilter = $request->filled('start_date') || $request->filled('end_date');
 
-                $timesheets->where('employee_id', $employeeId)
-                           ->whereBetween('date', [$startDate, $endDate]);
-
-                $totalTime = TimeSheet::where('employee_id', $employeeId)
-                    ->whereBetween('date', [$startDate, $endDate])
-                    ->sum('total_time');
+            // Default to current month on initial page load so the entire multi-year table is not scanned at once.
+            // If user explicitly submits empty dates (?start_date=&end_date=), allow browsing all dates via pagination.
+            if (!$request->has('start_date') && !$request->has('end_date')) {
+                $startDate = now()->startOfMonth()->format('Y-m-d');
+                $endDate = now()->format('Y-m-d');
             } else {
-                // No dates selected: show all records, calculate today's total
-                $timesheets->where('employee_id', $employeeId);
-                
-                $totalTime = TimeSheet::where('employee_id', $employeeId)
-                    ->whereDate('date', now()->format('Y-m-d'))
-                    ->sum('total_time');
+                $startDate = $request->input('start_date');
+                $endDate = $request->input('end_date');
             }
 
-            $timesheets = $timesheets->orderBy('date', 'desc')->get();
-
-        } else {
-            // For admin or other roles
-            $employeesList = Employee::pluck('name', 'user_id')->prepend('All', '');
-            
-            if ($request->filled('employee')) {
-                $timesheets->where('employee_id', $request->employee);
-            }
-
-            if ($request->filled('client')) {
-                $timesheets->where('client_id', $request->client);
-            }
-
-            if ($request->filled('project')) {
-                $timesheets->where('project_id', $request->project);
-            }
-
-            if ($request->filled('start_date') || $request->filled('end_date')) {
-                $startDate = $request->start_date ?? now()->format('Y-m-d');
-                $endDate = $request->end_date ?? now()->format('Y-m-d');
+            if (!empty($startDate) && !empty($endDate)) {
                 $timesheets->whereBetween('date', [$startDate, $endDate]);
+            } elseif (!empty($startDate)) {
+                $timesheets->whereDate('date', '>=', $startDate);
+            } elseif (!empty($endDate)) {
+                $timesheets->whereDate('date', '<=', $endDate);
             }
 
-            $totalTime = null;
-            $timesheets = $timesheets->orderBy('date', 'desc')->get();
+            if (Auth::user()->type == 'employee') {
+                $employeeId = Auth::user()->id;
+                $employeesList = Employee::where('user_id', $employeeId)->first();
+
+                $timesheets->where('employee_id', $employeeId);
+
+                if ($hasExplicitDateFilter) {
+                    $rangeStart = $startDate ?: now()->format('Y-m-d');
+                    $rangeEnd = $endDate ?: now()->format('Y-m-d');
+                    $totalTime = TimeSheet::where('employee_id', $employeeId)
+                        ->whereBetween('date', [$rangeStart, $rangeEnd])
+                        ->sum('total_time');
+                } else {
+                    $totalTime = TimeSheet::where('employee_id', $employeeId)
+                        ->whereDate('date', now()->format('Y-m-d'))
+                        ->sum('total_time');
+                }
+            } else {
+                // For admin or other roles
+                $employeesList = Employee::pluck('name', 'user_id')->prepend('All', '');
+
+                if ($request->filled('employee') && $request->employee !== 'All') {
+                    $timesheets->where('employee_id', $request->employee);
+                }
+
+                if ($request->filled('client') && $request->client !== 'All') {
+                    $timesheets->where('client_id', $request->client);
+                    $projects = Project::where('client_id', $request->client)->pluck('project_name', 'id')->prepend('All', '');
+                }
+
+                if ($request->filled('project') && $request->project !== 'All') {
+                    $timesheets->where('project_id', $request->project);
+                }
+
+                $totalTime = null;
+            }
+
+            if ($request->filled('search')) {
+                $search = trim($request->input('search'));
+                $timesheets->where(function ($q) use ($search) {
+                    $q->where('location', 'like', "%{$search}%")
+                      ->orWhere('narration', 'like', "%{$search}%")
+                      ->orWhere('billable', 'like', "%{$search}%")
+                      ->orWhere('date', 'like', "%{$search}%")
+                      ->orWhereHas('employee', function ($eq) use ($search) {
+                          $eq->where('name', 'like', "%{$search}%");
+                      })
+                      ->orWhereHas('client', function ($cq) use ($search) {
+                          $cq->where('client_name', 'like', "%{$search}%");
+                      })
+                      ->orWhereHas('project', function ($pq) use ($search) {
+                          $pq->where('project_name', 'like', "%{$search}%");
+                      });
+                });
+            }
+
+            $timesheets = $timesheets->orderBy('date', 'desc')
+                ->orderBy('id', 'desc')
+                ->paginate($perPage)
+                ->withQueryString();
+
+            return view('timeSheet.index', [
+                'timeSheets' => $timesheets,
+                'employeesList' => $employeesList,
+                'clients' => $clients,
+                'projects' => $projects,
+                'totalTime' => $totalTime,
+                'startDate' => $startDate,
+                'endDate' => $endDate,
+                'perPage' => $perPage,
+                'hasExplicitDateFilter' => $hasExplicitDateFilter,
+            ]);
         }
 
-        return view('timeSheet.index', [
-            'timeSheets' => $timesheets,
-            'employeesList' => $employeesList,
-            'clients' => $clients,
-            'projects' => $projects,
-            'totalTime' => $totalTime,
-        ]);
+        return redirect()->back()->with('error', __('Permission denied.'));
     }
-
-    return redirect()->back()->with('error', __('Permission denied.'));
-}
 
 
     public function create()

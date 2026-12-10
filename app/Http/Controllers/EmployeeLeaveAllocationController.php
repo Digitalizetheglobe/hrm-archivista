@@ -67,11 +67,11 @@ class EmployeeLeaveAllocationController extends Controller
                     $balance = CarryForwardBalance::where('employee_id', $employee_id)
                         ->where('leave_type_id', $leaveType->id)
                         ->where('month', 'like', $currentYear . '%')
-                        ->where('extra_days', '>', 0)
+                        ->where('extra_days', '!=', 0)
                         ->first();
                 }
 
-                $allocations[$leaveType->id] = $balance && $balance->extra_days > 0 ? (float)$balance->extra_days : '';
+                $allocations[$leaveType->id] = $balance && (float)$balance->extra_days != 0.0 ? (float)$balance->extra_days : '';
             }
 
             return view('employee_leave_allocation.edit', compact('employee', 'leaveTypes', 'allocations'));

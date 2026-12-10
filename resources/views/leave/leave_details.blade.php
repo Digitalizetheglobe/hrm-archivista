@@ -11,6 +11,9 @@
 @endsection
 
 @section('content')
+@php
+    $canEditLeaves = (\Auth::user()->type !== 'employee' && \Auth::user()->can('Manage Leave') && strtotime($selectedMonth . '-01') >= strtotime('2026-10-01'));
+@endphp
 <style>
     /* ── Filter Bar ── */
     .ld-filter-bar {
@@ -256,6 +259,105 @@
         font-size: 26px;
         color: #94a3b8;
     }
+
+    /* ── Inline Click-to-Edit Leave Values ── */
+    .editable-leave-val {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        padding: 3px 9px;
+        margin-left: -9px;
+        border-radius: 7px;
+        border: 1px dashed transparent;
+        transition: background 0.15s, border-color 0.15s;
+    }
+    .editable-leave-val .edit-hint-icon {
+        font-size: 10px;
+        color: #94a3b8;
+        opacity: 0.35;
+        transition: opacity 0.15s, color 0.15s;
+    }
+    .editable-leave-val:hover {
+        background: #fff7ed;
+        border-color: #fdba74;
+    }
+    .editable-leave-val:hover .edit-hint-icon {
+        opacity: 1;
+        color: #e8590c;
+    }
+    .inline-leave-editor {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+    }
+    .inline-leave-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .inline-leave-err {
+        font-size: 11px;
+        font-weight: 600;
+        color: #dc2626;
+        line-height: 1.2;
+        display: none;
+    }
+    .inline-leave-input.is-invalid-val {
+        border-color: #dc2626 !important;
+        box-shadow: 0 0 0 3px rgba(220,38,38,0.14) !important;
+    }
+    .inline-leave-input {
+        width: 78px;
+        padding: 4px 8px;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #1e293b;
+        border: 1.5px solid #e8590c;
+        border-radius: 7px;
+        outline: none;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(232,89,12,0.12);
+    }
+    .inline-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        cursor: pointer;
+        transition: opacity 0.15s, transform 0.1s;
+    }
+    .inline-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    .inline-btn-save {
+        background: #22c55e;
+        color: #fff;
+    }
+    .inline-btn-save:hover:not(:disabled) {
+        background: #16a34a;
+    }
+    .inline-btn-cancel {
+        background: #f1f5f9;
+        color: #64748b;
+    }
+    .inline-btn-cancel:hover:not(:disabled) {
+        background: #e2e8f0;
+        color: #1e293b;
+    }
+    @keyframes rowSavedPulse {
+        0%   { background-color: rgba(34, 197, 94, 0.18); }
+        100% { background-color: transparent; }
+    }
+    tr.row-flash-saved td {
+        animation: rowSavedPulse 1.2s ease-out;
+    }
 </style>
 
 {{-- ── FILTER BAR ── --}}
@@ -293,28 +395,28 @@
         <div class="stat-icon ic-primary"><i class="fas fa-calendar-alt"></i></div>
         <div class="stat-text">
             <div class="stat-label">{{ __('Total Leaves') }}</div>
-            <div class="stat-value">{{ $monthlySummary['total_leaves'] }}<span class="stat-unit">Days</span></div>
+            <div class="stat-value"><span id="stat-total-leaves">{{ $monthlySummary['total_leaves'] }}</span><span class="stat-unit">Days</span></div>
         </div>
     </div>
     <div class="stat-card sc-success">
         <div class="stat-icon ic-success"><i class="fas fa-plus-circle"></i></div>
         <div class="stat-text">
             <div class="stat-label">{{ __('Credited Leaves') }}</div>
-            <div class="stat-value">{{ $monthlySummary['credited_leaves'] }}<span class="stat-unit">Days</span></div>
+            <div class="stat-value"><span id="stat-credited-leaves">{{ $monthlySummary['credited_leaves'] }}</span><span class="stat-unit">Days</span></div>
         </div>
     </div>
     <div class="stat-card sc-warning">
         <div class="stat-icon ic-warning"><i class="fas fa-minus-circle"></i></div>
         <div class="stat-text">
             <div class="stat-label">{{ __('Used Leaves') }}</div>
-            <div class="stat-value">{{ $monthlySummary['used_leaves'] }}<span class="stat-unit">Days</span></div>
+            <div class="stat-value"><span id="stat-used-leaves">{{ $monthlySummary['used_leaves'] }}</span><span class="stat-unit">Days</span></div>
         </div>
     </div>
     <div class="stat-card sc-info">
         <div class="stat-icon ic-info"><i class="fas fa-hourglass-half"></i></div>
         <div class="stat-text">
             <div class="stat-label">{{ __('Remaining Leaves') }}</div>
-            <div class="stat-value">{{ $monthlySummary['remaining_leaves'] }}<span class="stat-unit">Days</span></div>
+            <div class="stat-value"><span id="stat-remaining-leaves">{{ $monthlySummary['remaining_leaves'] }}</span><span class="stat-unit">Days</span></div>
         </div>
     </div>
 </div>
@@ -362,16 +464,24 @@
                         </td>
                     </tr>
                     @foreach($leaveBalances as $leaveBalance)
-                        <tr>
+                        <tr class="leave-balance-row" data-employee-id="{{ $emp->id }}" data-leave-type-id="{{ $leaveBalance['leave_type']->id }}">
                             <td style="padding-left: 28px !important;">
                                 <span class="leave-type-name">{{ $leaveBalance['leave_type']->title }}</span>
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="badge" style="background: rgba(14,165,233,0.12); color: #0ea5e9; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 3px 8px; margin-left: 6px;">{{ __('Unlimited') }}</span>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-allocated">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="text-muted">{{ __('N/A') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value" style="color: #475569;"
+                                          data-field="allocated"
+                                          data-value="{{ $leaveBalance['allocated_days'] }}"
+                                          title="{{ __('Click to edit allocated leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['allocated_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value" style="color: #475569;">{{ $leaveBalance['allocated_days'] }}</span>
                                 @endif
@@ -389,9 +499,17 @@
                                     <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="days-value text-info">{{ __('Unlimited') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}"
+                                          data-field="remaining"
+                                          data-value="{{ $leaveBalance['remaining_days'] }}"
+                                          title="{{ __('Click to edit remaining leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['remaining_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}">
                                         {{ $leaveBalance['remaining_days'] }}
@@ -450,16 +568,24 @@
                         </td>
                     </tr>
                     @foreach($leaveBalances as $leaveBalance)
-                        <tr>
+                        <tr class="leave-balance-row" data-employee-id="{{ $emp->id }}" data-leave-type-id="{{ $leaveBalance['leave_type']->id }}">
                             <td style="padding-left: 28px !important;">
                                 <span class="leave-type-name">{{ $leaveBalance['leave_type']->title }}</span>
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="badge" style="background: rgba(14,165,233,0.12); color: #0ea5e9; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 3px 8px; margin-left: 6px;">{{ __('Unlimited') }}</span>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-allocated">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="text-muted">{{ __('N/A') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value" style="color: #475569;"
+                                          data-field="allocated"
+                                          data-value="{{ $leaveBalance['allocated_days'] }}"
+                                          title="{{ __('Click to edit allocated leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['allocated_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value" style="color: #475569;">{{ $leaveBalance['allocated_days'] }}</span>
                                 @endif
@@ -477,9 +603,17 @@
                                     <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="days-value text-info">{{ __('Unlimited') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}"
+                                          data-field="remaining"
+                                          data-value="{{ $leaveBalance['remaining_days'] }}"
+                                          title="{{ __('Click to edit remaining leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['remaining_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}">
                                         {{ $leaveBalance['remaining_days'] }}
@@ -538,16 +672,24 @@
                         </td>
                     </tr>
                     @foreach($leaveBalances as $leaveBalance)
-                        <tr>
+                        <tr class="leave-balance-row" data-employee-id="{{ $emp->id }}" data-leave-type-id="{{ $leaveBalance['leave_type']->id }}">
                             <td style="padding-left: 28px !important;">
                                 <span class="leave-type-name">{{ $leaveBalance['leave_type']->title }}</span>
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="badge" style="background: rgba(14,165,233,0.12); color: #0ea5e9; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 3px 8px; margin-left: 6px;">{{ __('Unlimited') }}</span>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-allocated">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="text-muted">{{ __('N/A') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value" style="color: #475569;"
+                                          data-field="allocated"
+                                          data-value="{{ $leaveBalance['allocated_days'] }}"
+                                          title="{{ __('Click to edit allocated leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['allocated_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value" style="color: #475569;">{{ $leaveBalance['allocated_days'] }}</span>
                                 @endif
@@ -565,9 +707,17 @@
                                     <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
                                 @endif
                             </td>
-                            <td>
+                            <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
                                     <span class="days-value text-info">{{ __('Unlimited') }}</span>
+                                @elseif($canEditLeaves)
+                                    <span class="editable-leave-val days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}"
+                                          data-field="remaining"
+                                          data-value="{{ $leaveBalance['remaining_days'] }}"
+                                          title="{{ __('Click to edit remaining leaves') }}">
+                                        <span class="val-num">{{ $leaveBalance['remaining_days'] }}</span>
+                                        <i class="fas fa-pen edit-hint-icon"></i>
+                                    </span>
                                 @else
                                     <span class="days-value {{ $leaveBalance['remaining_days'] > 0 ? 'text-success' : 'text-danger' }}">
                                         {{ $leaveBalance['remaining_days'] }}
@@ -622,5 +772,237 @@
             updateFilters();
         }
     }
+
+    @if($canEditLeaves)
+    (function () {
+        const updateUrl = @json(route('leave.details.update_balance'));
+        const csrfToken = @json(csrf_token());
+
+        function notifyUser(title, message, type) {
+            if (typeof show_toastr === 'function') {
+                show_toastr(title, message, type);
+            }
+        }
+
+        function formatNum(val) {
+            const n = parseFloat(val);
+            if (isNaN(n)) return '0';
+            return Number.isInteger(n) ? String(n) : String(parseFloat(n.toFixed(2)));
+        }
+
+        function closeEditor(editorEl) {
+            if (!editorEl) return;
+            const span = editorEl._originalSpan;
+            if (span && editorEl.parentNode) {
+                editorEl.parentNode.replaceChild(span, editorEl);
+            }
+        }
+
+        document.addEventListener('click', function (e) {
+            const trigger = e.target.closest('.editable-leave-val');
+            if (!trigger) return;
+
+            // Close any other open inline editor first
+            document.querySelectorAll('.inline-leave-editor').forEach(closeEditor);
+
+            const row = trigger.closest('.leave-balance-row');
+            if (!row) return;
+
+            const field = trigger.getAttribute('data-field');
+            const currentVal = trigger.getAttribute('data-value') || '0';
+
+            const editor = document.createElement('div');
+            editor.className = 'inline-leave-editor';
+            editor._originalSpan = trigger;
+
+            const controls = document.createElement('div');
+            controls.className = 'inline-leave-controls';
+
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.className = 'inline-leave-input';
+            input.step = '0.5';
+            input.min = '0';
+            input.max = '999';
+            input.value = formatNum(currentVal);
+
+            const errMsg = document.createElement('div');
+            errMsg.className = 'inline-leave-err';
+            errMsg.textContent = 'Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)';
+
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'inline-btn inline-btn-save';
+            saveBtn.title = 'Save (Enter)';
+            saveBtn.innerHTML = '<i class="fas fa-check"></i>';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'inline-btn inline-btn-cancel';
+            cancelBtn.title = 'Cancel (Esc)';
+            cancelBtn.innerHTML = '<i class="fas fa-times"></i>';
+
+            controls.appendChild(input);
+            controls.appendChild(saveBtn);
+            controls.appendChild(cancelBtn);
+            editor.appendChild(controls);
+            editor.appendChild(errMsg);
+
+            trigger.parentNode.replaceChild(editor, trigger);
+            input.focus();
+            input.select();
+
+            function isValidHalfStep(str) {
+                if (!str) return false;
+                if (!/^(\d+(\.(0|00|5|50))?|\.(5|50))$/.test(str)) return false;
+                const n = parseFloat(str);
+                return !isNaN(n) && n >= 0 && n <= 999 && Math.abs(n * 2 - Math.round(n * 2)) < 1e-6;
+            }
+
+            function showInlineError(msg) {
+                input.classList.add('is-invalid-val');
+                errMsg.textContent = msg;
+                errMsg.style.display = 'block';
+            }
+
+            function clearInlineError() {
+                input.classList.remove('is-invalid-val');
+                errMsg.style.display = 'none';
+            }
+
+            let lastAllowedVal = isValidHalfStep(input.value) ? input.value : '';
+
+            input.addEventListener('input', function () {
+                const v = input.value.trim();
+                if (v === '') {
+                    lastAllowedVal = '';
+                    clearInlineError();
+                    return;
+                }
+                // Block any fractional part other than .0 or .5 immediately while typing (e.g. block 3.3)
+                if (!/^\d*(\.(0|5)?)?$/.test(v)) {
+                    input.value = lastAllowedVal;
+                    showInlineError('Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)');
+                    return;
+                }
+                lastAllowedVal = v;
+                clearInlineError();
+            });
+
+            function saveValue() {
+                const rawVal = input.value.trim();
+                const parsed = parseFloat(rawVal);
+                if (!isValidHalfStep(rawVal)) {
+                    input.focus();
+                    const msg = 'Only whole numbers or .5 half-days are allowed (e.g. 0, 0.5, 1, 1.5, 2).';
+                    showInlineError('Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)');
+                    notifyUser('Error', msg, 'error');
+                    return;
+                }
+
+                saveBtn.disabled = true;
+                cancelBtn.disabled = true;
+                input.disabled = true;
+                saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+                const month = document.getElementById('month_filter') ? document.getElementById('month_filter').value : @json($selectedMonth);
+                const search = document.getElementById('employee_search') ? document.getElementById('employee_search').value : '';
+
+                fetch(updateUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({
+                        employee_id: row.getAttribute('data-employee-id'),
+                        leave_type_id: row.getAttribute('data-leave-type-id'),
+                        month: month,
+                        field: field,
+                        value: parsed,
+                        search: search
+                    })
+                })
+                .then(async function (res) {
+                    const data = await res.json().catch(function () { return {}; });
+                    if (!res.ok || data.status !== 'success') {
+                        throw new Error(data.message || 'Failed to update leave balance.');
+                    }
+                    return data;
+                })
+                .then(function (data) {
+                    closeEditor(editor);
+
+                    // Update Allocated cell on this row
+                    const allocSpan = row.querySelector('.cell-allocated .editable-leave-val');
+                    if (allocSpan) {
+                        const fmtAlloc = formatNum(data.allocated_days);
+                        allocSpan.setAttribute('data-value', fmtAlloc);
+                        const numEl = allocSpan.querySelector('.val-num');
+                        if (numEl) numEl.textContent = fmtAlloc;
+                    }
+
+                    // Update Remaining cell on this row
+                    const remSpan = row.querySelector('.cell-remaining .editable-leave-val');
+                    if (remSpan) {
+                        const fmtRem = formatNum(data.remaining_days);
+                        remSpan.setAttribute('data-value', fmtRem);
+                        const numEl = remSpan.querySelector('.val-num');
+                        if (numEl) numEl.textContent = fmtRem;
+                        remSpan.classList.remove('text-success', 'text-danger');
+                        remSpan.classList.add(parseFloat(data.remaining_days) > 0 ? 'text-success' : 'text-danger');
+                    }
+
+                    // Update top 4 Stat Cards
+                    if (data.summary) {
+                        const elTotal = document.getElementById('stat-total-leaves');
+                        const elCredited = document.getElementById('stat-credited-leaves');
+                        const elUsed = document.getElementById('stat-used-leaves');
+                        const elRem = document.getElementById('stat-remaining-leaves');
+                        if (elTotal) elTotal.textContent = formatNum(data.summary.total_leaves);
+                        if (elCredited) elCredited.textContent = formatNum(data.summary.credited_leaves);
+                        if (elUsed) elUsed.textContent = formatNum(data.summary.used_leaves);
+                        if (elRem) elRem.textContent = formatNum(data.summary.remaining_leaves);
+                    }
+
+                    row.classList.remove('row-flash-saved');
+                    void row.offsetWidth;
+                    row.classList.add('row-flash-saved');
+
+                    notifyUser('Success', data.message || 'Leave balance updated.', 'success');
+                })
+                .catch(function (err) {
+                    saveBtn.disabled = false;
+                    cancelBtn.disabled = false;
+                    input.disabled = false;
+                    saveBtn.innerHTML = '<i class="fas fa-check"></i>';
+                    input.focus();
+                    notifyUser('Error', err.message || 'Failed to update leave balance.', 'error');
+                });
+            }
+
+            saveBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                saveValue();
+            });
+
+            cancelBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                closeEditor(editor);
+            });
+
+            input.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    saveValue();
+                } else if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    closeEditor(editor);
+                }
+            });
+        });
+    })();
+    @endif
 </script>
 @endpush

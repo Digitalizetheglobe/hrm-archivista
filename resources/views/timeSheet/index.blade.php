@@ -9,7 +9,16 @@
 @endsection
 
 @section('action-button')
-    <a href="{{ route('timesheet.export') }}?{{ http_build_query(request()->query()) }}" class="btn btn-sm btn-primary" data-bs-toggle="tooltip"
+    @php
+        $exportParams = request()->query();
+        if (!request()->has('start_date') && !empty($startDate)) {
+            $exportParams['start_date'] = $startDate;
+        }
+        if (!request()->has('end_date') && !empty($endDate)) {
+            $exportParams['end_date'] = $endDate;
+        }
+    @endphp
+    <a href="{{ route('timesheet.export') }}?{{ http_build_query($exportParams) }}" class="btn btn-sm btn-primary" data-bs-toggle="tooltip"
         data-bs-original-title="{{ __('Export') }}">
         <i class="ti ti-file-export"></i>
     </a>
@@ -30,15 +39,15 @@
             <div class="card">
                 <div class="card-body">
                     {{ Form::open(['route' => ['timesheet.index'], 'method' => 'get', 'id' => 'timesheet_filter']) }}
-                    <div class="row align-items-end flex-nowrap">
+                    <div class="row align-items-end g-2">
                         @if(Auth::user()->type == 'employee')
                         <div class="col-auto">
                             <div class="card bg-primary mb-0 text-white">
                                 <div class="card-body p-3">
                                     <h6 class="mb-0">{{ __('Total Hours') }}</h6>
                                     <h3 class="mb-0">{{ $totalTime ?? '0' }} hrs</h3>
-                                    @if(request()->filled('start_date') || request()->filled('end_date'))
-                                        <small>{{ \Auth::user()->dateFormat(request('start_date')) }} to {{ \Auth::user()->dateFormat(request('end_date')) }}</small>
+                                    @if(!empty($hasExplicitDateFilter))
+                                        <small>{{ \Auth::user()->dateFormat($startDate) }} to {{ \Auth::user()->dateFormat($endDate) }}</small>
                                     @else
                                         <small>{{ __('Today') }}</small>
                                     @endif
@@ -50,13 +59,13 @@
                         <div class="col-auto">
                             <div class="btn-box">
                                 {{ Form::label('start_date', __('Start Date'), ['class' => 'form-label']) }}
-                                {{ Form::date('start_date', isset($_GET['start_date']) ? $_GET['start_date'] : '', ['class' => 'month-btn form-control current_date', 'autocomplete' => 'off']) }}
+                                {{ Form::date('start_date', $startDate ?? '', ['class' => 'month-btn form-control current_date', 'autocomplete' => 'off']) }}
                             </div>
                         </div>
                         <div class="col-auto">
                             <div class="btn-box">
                                 {{ Form::label('end_date', __('End Date'), ['class' => 'form-label']) }}
-                                {{ Form::date('end_date', isset($_GET['end_date']) ? $_GET['end_date'] : '', ['class' => 'month-btn form-control current_date', 'autocomplete' => 'off']) }}
+                                {{ Form::date('end_date', $endDate ?? '', ['class' => 'month-btn form-control current_date', 'autocomplete' => 'off']) }}
                             </div>
                         </div>
                         
@@ -64,31 +73,44 @@
                         <div class="col-auto">
                             <div class="btn-box">
                                 {{ Form::label('employee', __('Employee'), ['class' => 'form-label']) }}
-                                {{ Form::select('employee', $employeesList, isset($_GET['employee']) ? $_GET['employee'] : '', ['class' => 'form-control select ', 'id' => 'employee_id']) }}
+                                {{ Form::select('employee', $employeesList, request('employee', ''), ['class' => 'form-control select ', 'id' => 'employee_id']) }}
                             </div>
                         </div>
                         <div class="col-md-2 col-sm-4 col-6">
                             <div class="btn-box">
                                 {{ Form::label('client', __('Client'), ['class' => 'form-label']) }}
-                                {{ Form::select('client', $clients, isset($_GET['client']) ? $_GET['client'] : '', ['class' => 'form-control select', 'id' => 'client_id']) }}
+                                {{ Form::select('client', $clients, request('client', ''), ['class' => 'form-control select', 'id' => 'client_id']) }}
                             </div>
                         </div>
                         <div class="col-md-2 col-sm-4 col-6">
                             <div class="btn-box">
                                 {{ Form::label('project', __('Project'), ['class' => 'form-label']) }}
-                                {{ Form::select('project', $projects, isset($_GET['project']) ? $_GET['project'] : '', ['class' => 'form-control select', 'id' => 'project_id']) }}
+                                {{ Form::select('project', $projects, request('project', ''), ['class' => 'form-control select', 'id' => 'project_id']) }}
                             </div>
                         </div>
                         @else
                             {!! Form::hidden('employee', !empty($employeesList) ? $employeesList->id : 0, ['id' => 'employee_id']) !!}
                         @endif
+
+                        <div class="col-md-2 col-sm-4 col-6">
+                            <div class="btn-box">
+                                {{ Form::label('search', __('Search'), ['class' => 'form-label']) }}
+                                {{ Form::text('search', request('search', ''), ['class' => 'form-control', 'placeholder' => __('Search...')]) }}
+                            </div>
+                        </div>
+
+                        <div class="col-auto">
+                            <div class="btn-box">
+                                {{ Form::label('per_page', __('Per Page'), ['class' => 'form-label']) }}
+                                {{ Form::select('per_page', [25 => '25', 50 => '50', 100 => '100'], $perPage ?? 50, ['class' => 'form-control', 'id' => 'per_page']) }}
+                            </div>
+                        </div>
                         
                         <div class="col-auto">
-                            <a href="#" class="btn btn-sm btn-primary"
-                                onclick="document.getElementById('timesheet_filter').submit(); return false;"
+                            <button type="submit" class="btn btn-sm btn-primary"
                                 data-bs-toggle="tooltip" title="" data-bs-original-title="apply">
                                 <span class="btn-inner--icon"><i class="ti ti-search"></i></span>
-                            </a>
+                            </button>
                             <a href="{{ route('timesheet.index') }}" class="btn btn-sm btn-danger"
                                 data-bs-toggle="tooltip" title="" data-bs-original-title="Reset">
                                 <span class="btn-inner--icon"><i class="ti ti-trash-off text-white-off"></i></span>
@@ -107,7 +129,7 @@
         <div class="card-header card-body table-border-style">
             <div class="card-body py-0">
                 <div class="table-responsive">
-                    <table class="table" id="pc-dt-simple">
+                    <table class="table" id="timesheet-table">
                         <thead>
                             <tr>
                                 @if (\Auth::user()->type != 'employee')
@@ -132,7 +154,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($timeSheets as $timeSheet)
+                            @forelse ($timeSheets as $timeSheet)
                                 <tr>
                                     @if (\Auth::user()->type != 'employee')
                                         <td>{{ !empty($timeSheet->employee) ? $timeSheet->employee->name : '' }}</td>
@@ -184,10 +206,26 @@
                                         </span>
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="{{ \Auth::user()->type != 'employee' ? 10 : 7 }}" class="text-center py-4 text-muted">
+                                        {{ __('No timesheet records found for the selected filter.') }}
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
+                @if ($timeSheets instanceof \Illuminate\Pagination\LengthAwarePaginator)
+                    <div class="d-flex flex-wrap justify-content-between align-items-center px-3 py-3 border-top">
+                        <div class="text-muted small mb-2 mb-md-0">
+                            {{ __('Showing') }} {{ $timeSheets->firstItem() ?? 0 }} {{ __('to') }} {{ $timeSheets->lastItem() ?? 0 }} {{ __('of') }} {{ $timeSheets->total() }} {{ __('entries') }}
+                        </div>
+                        <div>
+                            {{ $timeSheets->links('pagination::bootstrap-5') }}
+                        </div>
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -205,8 +243,8 @@
         //     $('[name="end_date"]').val(new Date().toISOString().split('T')[0]);
         // }
 
-        // Auto-submit form when date range changes
-        $('[name="start_date"], [name="end_date"]').on('change', function() {
+        // Auto-submit form when date range or per-page changes
+        $('[name="start_date"], [name="end_date"], #per_page').on('change', function() {
             $('#timesheet_filter').submit();
         });
 
@@ -220,7 +258,7 @@
                     data: {client_id: clientId},
                     success: function(data) {
                         $('#project_id').empty();
-                        $('#project_id').append('<option value="All">All</option>');
+                        $('#project_id').append('<option value="">All</option>');
                         $.each(data, function(key, value) {
                             $('#project_id').append('<option value="'+key+'">'+value+'</option>');
                         });
@@ -228,7 +266,7 @@
                 });
             } else {
                 $('#project_id').empty();
-                $('#project_id').append('<option value="All">All</option>');
+                $('#project_id').append('<option value="">All</option>');
             }
         });
 

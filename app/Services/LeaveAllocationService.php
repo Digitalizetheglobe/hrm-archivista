@@ -407,7 +407,7 @@ class LeaveAllocationService
                 $currentBalance = CarryForwardBalance::where('employee_id', $employeeId)
                     ->where('leave_type_id', $leaveType->id)
                     ->where('month', 'like', $currentYear . '%')
-                    ->where('extra_days', '>', 0)
+                    ->where('extra_days', '!=', 0)
                     ->first();
             }
             
