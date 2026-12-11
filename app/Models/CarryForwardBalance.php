@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class CarryForwardBalance extends Model
 {
     use HasFactory;
+
+    protected static ?bool $hasUsedAdjCol = null;
 
     protected $fillable = [
         'employee_id',
@@ -18,6 +21,7 @@ class CarryForwardBalance extends Model
         'extra_days',
         'allocated_days',
         'used_days',
+        'used_days_adjustment',
         'remaining_days',
     ];
 
@@ -26,8 +30,17 @@ class CarryForwardBalance extends Model
         'extra_days' => 'decimal:2',
         'allocated_days' => 'decimal:2',
         'used_days' => 'decimal:2',
+        'used_days_adjustment' => 'decimal:2',
         'remaining_days' => 'decimal:2',
     ];
+
+    public static function hasUsedDaysAdjustmentColumn(): bool
+    {
+        if (self::$hasUsedAdjCol === null) {
+            self::$hasUsedAdjCol = Schema::hasColumn('carry_forward_balances', 'used_days_adjustment');
+        }
+        return self::$hasUsedAdjCol;
+    }
 
     /**
      * Get the employee that owns the carry forward balance.

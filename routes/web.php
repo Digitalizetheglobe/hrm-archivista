@@ -1288,6 +1288,9 @@ Route::group(['middleware' => ['verified']], function () {
     Route::get('leave/get-leave-balance/{employeeId}/{leaveTypeId}', [LeaveController::class, 'getLeaveBalanceForEmployee'])->middleware(['auth', 'XSS']);
     Route::get('leave-details', [LeaveController::class, 'leaveDetails'])->name('leave.details')->middleware(['auth', 'XSS']);
     Route::post('leave-details/update-balance', [LeaveController::class, 'updateLeaveDetailBalance'])->name('leave.details.update_balance')->middleware(['auth', 'XSS']);
+    Route::get('leave-details/used-breakdown', [LeaveController::class, 'getUsedLeaveBreakdown'])->name('leave.details.used_breakdown')->middleware(['auth', 'XSS']);
+    Route::post('leave-details/save-entry', [LeaveController::class, 'saveLeaveDetailEntry'])->name('leave.details.save_entry')->middleware(['auth', 'XSS']);
+    Route::post('leave-details/delete-entry', [LeaveController::class, 'deleteLeaveDetailEntry'])->name('leave.details.delete_entry')->middleware(['auth', 'XSS']);
     Route::get('carry-forward-leaves', [LeaveController::class, 'carryforwardIndex'])->name('leave.carryforward')->middleware(['auth', 'XSS']);
     Route::post('leave/bulk-delete', [LeaveController::class, 'bulkDelete'])->name('leave.bulk_delete')->middleware(['auth', 'XSS']);
     Route::post('leave/save-custom-email', [LeaveController::class, 'saveCustomEmail'])->name('leave.save_custom_email')->middleware(['auth', 'XSS']);

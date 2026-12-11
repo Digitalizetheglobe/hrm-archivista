@@ -296,7 +296,7 @@ class LeaveAllocationService
             $endDate = date('Y-m-t', strtotime($startDate));
             $query->whereBetween('start_date', [$startDate, $endDate]);
         } elseif ($type === 'yearly') {
-            $startDate = $period . '-01-01';
+            $startDate = max($period . '-01-01', '2026-10-01');
             $endDate = $period . '-12-31';
             $query->whereBetween('start_date', [$startDate, $endDate]);
         }
@@ -369,15 +369,28 @@ class LeaveAllocationService
                 $earned = \App\Http\Controllers\LeaveController::getCompOffEarned($employeeId);
                 $available = \App\Http\Controllers\LeaveController::getCompOffBalance($employeeId);
                 $usedThisMonth = $this->calculateUsedDaysInPeriod($employeeId, $leaveType->id, $currentMonth, 'monthly');
-                $totalLeavesThisMonth += $usedThisMonth;
                 $totalUsed = $this->calculateUsedDaysInPeriod($employeeId, $leaveType->id, $currentYear, 'yearly');
+
+                $compOffCfb = CarryForwardBalance::where('employee_id', $employeeId)
+                    ->where('leave_type_id', $leaveType->id)
+                    ->where('month', $currentYear)
+                    ->where('period_type', 'yearly')
+                    ->first();
+                $compOffAdj = ($compOffCfb && CarryForwardBalance::hasUsedDaysAdjustmentColumn())
+                    ? (float) ($compOffCfb->used_days_adjustment ?? 0)
+                    : 0;
+                $effectiveCompOffUsed = max(0, $totalUsed + $compOffAdj);
+                $effectiveCompOffMonthUsed = $compOffAdj > 0
+                    ? ($usedThisMonth + $compOffAdj)
+                    : min($effectiveCompOffUsed, $usedThisMonth);
+                $totalLeavesThisMonth += $effectiveCompOffMonthUsed;
 
                 $balanceData = [
                     'title' => $leaveType->title,
                     'total_allocated' => $earned,
                     'carried_forward' => 0,
-                    'used_this_month' => $usedThisMonth,
-                    'total_used' => $totalUsed,
+                    'used_this_month' => $effectiveCompOffMonthUsed,
+                    'total_used' => $effectiveCompOffUsed,
                     'available' => max(0, $available),
                     'type' => 'yearly',
                     'days_per_period' => $earned,
@@ -434,23 +447,36 @@ class LeaveAllocationService
 
             // Calculate used this period
             $usedThisMonth = $this->calculateUsedDaysInPeriod($employeeId, $leaveType->id, $currentMonth, 'monthly');
-            $totalLeavesThisMonth += $usedThisMonth;
             
             // Calculate total used
             $totalUsed = $this->calculateUsedDaysInPeriod($employeeId, $leaveType->id, $currentYear, 'yearly');
             
-            // Get extra days for this period
+            // Get extra days and manual used adjustment for this period
             $extraDays = $currentBalance->extra_days ?? 0;
+            $usedAdjustment = CarryForwardBalance::hasUsedDaysAdjustmentColumn()
+                ? (float) ($currentBalance->used_days_adjustment ?? 0)
+                : 0;
+
+            if ($leaveType->type === 'monthly') {
+                $effectiveUsed = max(0, $usedThisMonth + $usedAdjustment);
+                $effectiveMonthUsed = $effectiveUsed;
+            } else {
+                $effectiveUsed = max(0, $totalUsed + $usedAdjustment);
+                $effectiveMonthUsed = $usedAdjustment > 0
+                    ? ($usedThisMonth + $usedAdjustment)
+                    : min($effectiveUsed, $usedThisMonth);
+            }
+            $totalLeavesThisMonth += $effectiveMonthUsed;
 
             $totalAllocatedThisMonth = $realTimeAllocatedDays + $carriedForwardDays + $extraDays;
 
-            // Calculate available using real-time allocated days + extra days
-            $availableDays = $totalAllocatedThisMonth - ($leaveType->type === 'monthly' ? $usedThisMonth : $totalUsed);
+            // Calculate available using real-time allocated days + extra days - adjusted used days
+            $availableDays = $totalAllocatedThisMonth - $effectiveUsed;
 
             // Update the current balance record so it accurately passes remaining days to the next month
             $currentBalance->carried_forward_days = $carriedForwardDays;
             $currentBalance->allocated_days = $realTimeAllocatedDays;
-            $currentBalance->used_days = $leaveType->type === 'monthly' ? $usedThisMonth : $totalUsed;
+            $currentBalance->used_days = $effectiveUsed;
             $currentBalance->remaining_days = max(0, $availableDays);
             $currentBalance->save();
             
@@ -458,8 +484,8 @@ class LeaveAllocationService
                 'title' => $leaveType->title,
                 'total_allocated' => $totalAllocatedThisMonth,
                 'carried_forward' => $carriedForwardDays,
-                'used_this_month' => $usedThisMonth,
-                'total_used' => $leaveType->type === 'monthly' ? $usedThisMonth : $totalUsed,
+                'used_this_month' => $effectiveMonthUsed,
+                'total_used' => $effectiveUsed,
                 'available' => max(0, $availableDays),
                 'type' => $leaveType->type,
                 'days_per_period' => $realTimeAllocatedDays,

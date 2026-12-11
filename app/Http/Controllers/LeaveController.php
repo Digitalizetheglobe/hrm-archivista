@@ -111,7 +111,21 @@ class LeaveController extends Controller
             ->whereIn('status', ['Approved', 'Pending'])
             ->sum('total_leave_days');
 
-        return max(0, $earnedDays - $usedDays);
+        $usedAdjustment = 0;
+        if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+            $cfb = CarryForwardBalance::where('employee_id', $employeeId)
+                ->where('leave_type_id', $compOffLeaveType->id)
+                ->where('month', date('Y'))
+                ->where('period_type', 'yearly')
+                ->first();
+            if ($cfb) {
+                $usedAdjustment = (float) ($cfb->used_days_adjustment ?? 0);
+            }
+        }
+
+        $effectiveUsed = max(0, $usedDays + $usedAdjustment);
+
+        return max(0, $earnedDays - $effectiveUsed);
     }
 
     public static function getOrCreateCompOffLeaveType($creatorId)
@@ -486,18 +500,22 @@ class LeaveController extends Controller
                             ->whereBetween('created_at', [$monthStart, $monthEnd])
                             ->sum('total_leave_days');
                         
+                        // Get extra days & used adjustment
+                        $extraDays = $carryForwardBalance->extra_days ?? 0;
+                        $usedAdjustment = CarryForwardBalance::hasUsedDaysAdjustmentColumn()
+                            ? (float) ($carryForwardBalance->used_days_adjustment ?? 0)
+                            : 0;
+                        $effectiveMonthlyUsed = max(0, $leaves_used_monthly + $usedAdjustment);
+
                         // Update carry forward balance record
                         $carryForwardBalance->allocated_days = $allocatedDays;
-                        $carryForwardBalance->used_days = $leaves_used_monthly + $leaves_pending_monthly;
+                        $carryForwardBalance->used_days = $effectiveMonthlyUsed + $leaves_pending_monthly;
                         
-                        // Get extra days
-                        $extraDays = $carryForwardBalance->extra_days ?? 0;
-                        
-                        $carryForwardBalance->remaining_days = ($allocatedDays + $carriedForwardDays + $extraDays) - $carryForwardBalance->used_days;
+                        $carryForwardBalance->remaining_days = max(0, ($allocatedDays + $carriedForwardDays + $extraDays) - $carryForwardBalance->used_days);
                         $carryForwardBalance->save();
                         
-                        // Total available days = allocated + carried forward + extra - used
-                        $totalAvailable = ($allocatedDays + $carriedForwardDays + $extraDays) - $leaves_used_monthly;
+                        // Total available days = allocated + carried forward + extra - effective used
+                        $totalAvailable = ($allocatedDays + $carriedForwardDays + $extraDays) - $effectiveMonthlyUsed;
                         
                         if ($total_leave_days > $totalAvailable) {
                             $carryInfo = $leave_type->carry_forward_enabled ? " (including {$carriedForwardDays} carried forward)" : "";
@@ -533,8 +551,19 @@ class LeaveController extends Controller
                         
                         $extraDays = $currentBalance->extra_days ?? 0;
                         $carriedForwardDays = $currentBalance->carried_forward_days ?? 0;
-                        
-                        $totalAvailable = ($allocatedDays + $carriedForwardDays + $extraDays) - $leaves_used;
+                        $usedAdjustment = ($currentBalance && CarryForwardBalance::hasUsedDaysAdjustmentColumn())
+                            ? (float) ($currentBalance->used_days_adjustment ?? 0)
+                            : 0;
+
+                        $effectiveYearStart = max(date('Y') . '-01-01', '2026-10-01');
+                        $yearlyUsedApproved = LocalLeave::where('employee_id', '=', $request->employee_id)
+                            ->where('leave_type_id', $leave_type->id)
+                            ->where('status', 'Approved')
+                            ->where('start_date', '>=', $effectiveYearStart)
+                            ->sum('total_leave_days');
+                        $effectiveYearlyUsed = max(0, $yearlyUsedApproved + $usedAdjustment);
+
+                        $totalAvailable = ($allocatedDays + $carriedForwardDays + $extraDays) - $effectiveYearlyUsed;
                         
                         if ($total_leave_days > $totalAvailable) {
                             return redirect()->back()->with('error', __('You are not eligible for leave. Available: ' . $totalAvailable . ' days for this year.'));
@@ -807,12 +836,16 @@ class LeaveController extends Controller
                             ->first();
                     }
                     $extraDays = $cfb ? (float) $cfb->extra_days : 0;
+                    $usedAdjustment = ($cfb && CarryForwardBalance::hasUsedDaysAdjustmentColumn())
+                        ? (float) ($cfb->used_days_adjustment ?? 0)
+                        : 0;
                     $carriedDays = ($leave_type->type === 'monthly' && $leave_type->carry_forward_enabled)
                         ? CarryForwardBalance::calculateCarryForward($employee->id, $leave_type->id, date('Y-m', strtotime(date('Y-m-01') . ' -1 month')))
                         : 0;
                     $effectiveAllocated = max(0, $allocatedDays + $carriedDays + $extraDays);
+                    $effectiveLeavesUsed = max(0, $leaves_used + $usedAdjustment);
 
-                    $return = $effectiveAllocated - $leaves_used;
+                    $return = $effectiveAllocated - $effectiveLeavesUsed;
                     if ($total_leave_days > $return) {
                         return redirect()->back()->with('error', __('You are not eligible for leave.'));
                     }
@@ -1604,7 +1637,7 @@ class LeaveController extends Controller
             $carriedForwardDays = CarryForwardBalance::calculateCarryForward($employee->id, $leaveType->id, $previousMonth);
         }
 
-        // Get extra days
+        // Get extra days & used_days_adjustment
         $periodToQuery = $leaveType->type === 'yearly' ? 'yearly' : 'monthly';
         $monthToQuery = $leaveType->type === 'yearly' ? $currentYear : $currentMonth;
         
@@ -1623,8 +1656,12 @@ class LeaveController extends Controller
                 ->first();
         }
             
+        $usedAdjustment = 0;
         if ($currentBalance) {
             $extraDays = (float)$currentBalance->extra_days;
+            if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+                $usedAdjustment = (float) ($currentBalance->used_days_adjustment ?? 0);
+            }
         }
         
         // Starting point for yearly calculation is 2026-10-01
@@ -1632,7 +1669,9 @@ class LeaveController extends Controller
 
         if ($leaveType->is_unlimited) {
             $remainingDays = -1; // Unlimited
-            $usedDays = $usedDaysThisMonth;
+            $rawUsedDays = $usedDaysThisMonth;
+            $usedDays = max(0, $rawUsedDays + $usedAdjustment);
+            $effectiveUsedThisMonth = $usedDays;
         } elseif ($leaveType->type === 'yearly') {
             // For yearly leave types, calculate cumulative used days up to selected month end from 2026-10-01
             $yearQuery = LocalLeave::where('employee_id', $employee->id)
@@ -1654,12 +1693,18 @@ class LeaveController extends Controller
                 });
             $ytdUsedDays = $sumLeaveDays($yearQuery);
 
-            $usedDays = $ytdUsedDays;
-            $remainingDays = ($allocatedDays + $extraDays) - $ytdUsedDays;
+            $rawUsedDays = $ytdUsedDays;
+            $usedDays = max(0, $rawUsedDays + $usedAdjustment);
+            $effectiveUsedThisMonth = $usedAdjustment > 0
+                ? ($usedDaysThisMonth + $usedAdjustment)
+                : min($usedDays, $usedDaysThisMonth);
+            $remainingDays = ($allocatedDays + $extraDays) - $usedDays;
         } else {
             // Monthly leave types
-            $usedDays = $usedDaysThisMonth;
-            $remainingDays = ($allocatedDays + $carriedForwardDays + $extraDays) - $usedDaysThisMonth;
+            $rawUsedDays = $usedDaysThisMonth;
+            $usedDays = max(0, $rawUsedDays + $usedAdjustment);
+            $effectiveUsedThisMonth = $usedDays;
+            $remainingDays = ($allocatedDays + $carriedForwardDays + $extraDays) - $usedDays;
         }
         
         return [
@@ -1668,15 +1713,17 @@ class LeaveController extends Controller
             'extra_days' => round((float) $extraDays, 2),
             'allocated_days' => round((float) max(0, $allocatedDays + $extraDays), 2),
             'carried_forward_days' => round((float) $carriedForwardDays, 2),
+            'raw_used_days' => round((float) $rawUsedDays, 2),
+            'used_days_adjustment' => round((float) $usedAdjustment, 2),
             'used_days' => round((float) $usedDays, 2),
-            'used_this_month' => round((float) $usedDaysThisMonth, 2),
+            'used_this_month' => round((float) $effectiveUsedThisMonth, 2),
             'remaining_days' => round((float) max(0, $remainingDays), 2),
             'is_unlimited' => $leaveType->is_unlimited
         ];
     }
 
     /**
-     * Inline AJAX update for Allocated Days or Remaining Days from /leave-details
+     * Inline AJAX update for Allocated Days, Used Days, or Remaining Days from /leave-details
      */
     public function updateLeaveDetailBalance(Request $request)
     {
@@ -1691,7 +1738,7 @@ class LeaveController extends Controller
             'employee_id'   => 'required|integer|exists:employees,id',
             'leave_type_id' => 'required|integer|exists:leave_types,id',
             'month'         => 'required|date_format:Y-m',
-            'field'         => 'required|in:allocated,remaining',
+            'field'         => 'required|in:allocated,used,remaining',
             'value'         => [
                 'required',
                 'numeric',
@@ -1741,23 +1788,40 @@ class LeaveController extends Controller
             ], 404);
         }
 
-        if ($leaveType->is_unlimited) {
+        $field = $request->input('field');
+
+        if ($leaveType->is_unlimited && $field !== 'used') {
             return response()->json([
                 'status' => 'error',
                 'message' => __('Unlimited leave types cannot be edited.')
             ], 422);
         }
 
+        if ($field === 'used' && !CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => __('Database migration pending: used_days_adjustment column is missing.')
+            ], 422);
+        }
+
         $currentCalc = $this->calculateEmployeeLeaveBalance($employee, $leaveType, $monthStart, $monthEnd);
         $baseAllocated = (float) ($currentCalc['base_allocated_days'] ?? 0);
+        $currentExtraDays = (float) ($currentCalc['extra_days'] ?? 0);
         $carriedForwardDays = (float) ($currentCalc['carried_forward_days'] ?? 0);
+        $rawUsedDays = (float) ($currentCalc['raw_used_days'] ?? 0);
         $usedDays = (float) ($currentCalc['used_days'] ?? 0);
 
         $targetValue = round((float) $request->input('value'), 2);
-        $field = $request->input('field');
+
+        $newExtraDays = $currentExtraDays;
+        $newUsedAdjustment = (float) ($currentCalc['used_days_adjustment'] ?? 0);
+        $effectiveUsedForSave = $usedDays;
 
         if ($field === 'allocated') {
             $newExtraDays = round($targetValue - $baseAllocated, 2);
+        } elseif ($field === 'used') {
+            $newUsedAdjustment = round($targetValue - $rawUsedDays, 2);
+            $effectiveUsedForSave = $targetValue;
         } else {
             // field === 'remaining': Remaining = (baseAllocated + newExtraDays + carriedForwardDays) - usedDays
             $newExtraDays = round($targetValue + $usedDays - $baseAllocated - $carriedForwardDays, 2);
@@ -1768,8 +1832,11 @@ class LeaveController extends Controller
             $cfb->carried_forward_days = 0;
             $cfb->allocated_days = $baseAllocated;
             $cfb->extra_days = $newExtraDays;
-            $cfb->used_days = $usedDays;
-            $cfb->remaining_days = max(0, ($baseAllocated + $newExtraDays) - $usedDays);
+            $cfb->used_days = $effectiveUsedForSave;
+            if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+                $cfb->used_days_adjustment = $newUsedAdjustment;
+            }
+            $cfb->remaining_days = $leaveType->is_unlimited ? 0 : max(0, ($baseAllocated + $newExtraDays) - $effectiveUsedForSave);
             $cfb->save();
 
             // Clear any legacy monthly extra_days rows for this yearly leave type so fallbacks stay consistent
@@ -1783,8 +1850,11 @@ class LeaveController extends Controller
             $cfb->carried_forward_days = $carriedForwardDays;
             $cfb->allocated_days = $baseAllocated;
             $cfb->extra_days = $newExtraDays;
-            $cfb->used_days = $usedDays;
-            $cfb->remaining_days = max(0, ($baseAllocated + $carriedForwardDays + $newExtraDays) - $usedDays);
+            $cfb->used_days = $effectiveUsedForSave;
+            if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+                $cfb->used_days_adjustment = $newUsedAdjustment;
+            }
+            $cfb->remaining_days = max(0, ($baseAllocated + $carriedForwardDays + $newExtraDays) - $effectiveUsedForSave);
             $cfb->save();
 
             // Cascade carry-forward update to any subsequent existing monthly records
@@ -1825,9 +1895,404 @@ class LeaveController extends Controller
             'allocated_days'       => round((float) $updatedBalance['allocated_days'], 2),
             'remaining_days'       => round((float) $updatedBalance['remaining_days'], 2),
             'carried_forward_days' => round((float) $updatedBalance['carried_forward_days'], 2),
+            'raw_used_days'        => round((float) $updatedBalance['raw_used_days'], 2),
+            'used_days_adjustment' => round((float) $updatedBalance['used_days_adjustment'], 2),
             'used_days'            => round((float) $updatedBalance['used_days'], 2),
+            'used_this_month'      => round((float) $updatedBalance['used_this_month'], 2),
+            'is_unlimited'         => (bool) $updatedBalance['is_unlimited'],
             'summary'              => $summary,
         ]);
+    }
+
+    /**
+     * Build the Used Leaves breakdown payload (balances + approved entries) for /leave-details
+     */
+    private function buildBreakdownPayload(Employee $employee, LeaveType $leaveType, string $selectedMonth, string $search = '', bool $includeSummary = false): array
+    {
+        $monthStart = $selectedMonth . '-01';
+        $monthEnd = $selectedMonth . '-' . date('t', strtotime($monthStart));
+        $currentYear = date('Y', strtotime($monthStart));
+
+        $bal = $this->calculateEmployeeLeaveBalance($employee, $leaveType, $monthStart, $monthEnd);
+
+        $entries = [];
+        if (strtotime($monthStart) >= strtotime('2026-10-01')) {
+            $rangeStart = (!$leaveType->is_unlimited && $leaveType->type === 'yearly')
+                ? max($currentYear . '-01-01', '2026-10-01')
+                : $monthStart;
+
+            $leaveRecords = LocalLeave::where('employee_id', $employee->id)
+                ->where('leave_type_id', $leaveType->id)
+                ->where('status', 'Approved')
+                ->where(function ($query) use ($rangeStart, $monthEnd) {
+                    $query->where(function ($subQuery) use ($rangeStart, $monthEnd) {
+                        $subQuery->where('start_date', '>=', $rangeStart)
+                                 ->where('end_date', '<=', $monthEnd);
+                    })->orWhere(function ($subQuery) use ($rangeStart, $monthEnd) {
+                        $subQuery->where('start_date', '>=', $rangeStart)
+                                 ->where('start_date', '<=', $monthEnd)
+                                 ->where('end_date', '>', $monthEnd);
+                    })->orWhere(function ($subQuery) use ($rangeStart, $monthEnd) {
+                        $subQuery->where('start_date', '<', $rangeStart)
+                                 ->where('end_date', '>=', $rangeStart)
+                                 ->where('end_date', '<=', $monthEnd);
+                    });
+                })
+                ->orderBy('start_date', 'desc')
+                ->orderBy('id', 'desc')
+                ->get();
+
+            foreach ($leaveRecords as $lr) {
+                $days = ($lr->leave_duration === 'half_day') ? 0.5 : (float) $lr->total_leave_days;
+                $durationLabel = ($lr->leave_duration === 'half_day')
+                    ? ('Half Day' . ($lr->half_day_type ? ' (' . ucwords(str_replace('_', ' ', $lr->half_day_type)) . ')' : ''))
+                    : 'Full Day';
+
+                $entries[] = [
+                    'id'             => $lr->id,
+                    'applied_on'     => $lr->applied_on ? date('d M Y', strtotime($lr->applied_on)) : '—',
+                    'start_date'     => date('d M Y', strtotime($lr->start_date)),
+                    'end_date'       => date('d M Y', strtotime($lr->end_date)),
+                    'start_date_raw' => date('Y-m-d', strtotime($lr->start_date)),
+                    'end_date_raw'   => date('Y-m-d', strtotime($lr->end_date)),
+                    'leave_duration' => $lr->leave_duration ?: 'full_day',
+                    'half_day_type'  => $lr->half_day_type,
+                    'days'           => round($days, 2),
+                    'duration'       => $durationLabel,
+                    'reason'         => $lr->leave_reason ?: '—',
+                    'status'         => $lr->status,
+                ];
+            }
+        }
+
+        $periodLabel = (!$leaveType->is_unlimited && $leaveType->type === 'yearly')
+            ? (date('M Y', strtotime(max($currentYear . '-01-01', '2026-10-01'))) . ' – ' . date('M Y', strtotime($monthStart)))
+            : date('F Y', strtotime($monthStart));
+
+        $payload = [
+            'status'               => 'success',
+            'employee_name'        => $employee->name,
+            'leave_type_title'     => $leaveType->title,
+            'leave_type_period'    => $leaveType->is_unlimited ? 'unlimited' : $leaveType->type,
+            'period_label'         => $periodLabel,
+            'allocated_days'       => round((float) $bal['allocated_days'], 2),
+            'carried_forward_days' => round((float) $bal['carried_forward_days'], 2),
+            'raw_used_days'        => round((float) ($bal['raw_used_days'] ?? $bal['used_days']), 2),
+            'used_days_adjustment' => round((float) ($bal['used_days_adjustment'] ?? 0), 2),
+            'used_days'            => round((float) $bal['used_days'], 2),
+            'used_this_month'      => round((float) ($bal['used_this_month'] ?? 0), 2),
+            'remaining_days'       => round((float) $bal['remaining_days'], 2),
+            'is_unlimited'         => (bool) $bal['is_unlimited'],
+            'entries'              => $entries,
+        ];
+
+        if ($includeSummary) {
+            $empQuery = Employee::where('created_by', $employee->created_by);
+            $trimmedSearch = trim($search);
+            if ($trimmedSearch !== '') {
+                $empQuery->where(function ($q) use ($trimmedSearch) {
+                    $q->where('name', 'like', '%' . $trimmedSearch . '%')
+                      ->orWhere('email', 'like', '%' . $trimmedSearch . '%');
+                });
+            }
+            $payload['summary'] = $this->calculateMonthlySummary($empQuery->get(), $selectedMonth);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Sync CarryForwardBalance record(s) after adding, updating, or deleting a leave entry
+     */
+    private function syncCarryForwardBalanceForMonth(Employee $employee, LeaveType $leaveType, string $targetMonth): void
+    {
+        $monthStart = $targetMonth . '-01';
+        if (strtotime($monthStart) < strtotime('2026-10-01')) {
+            return;
+        }
+        $monthEnd = $targetMonth . '-' . date('t', strtotime($monthStart));
+        $currentYear = date('Y', strtotime($monthStart));
+
+        $bal = $this->calculateEmployeeLeaveBalance($employee, $leaveType, $monthStart, $monthEnd);
+
+        if ($leaveType->type === 'yearly') {
+            $cfb = CarryForwardBalance::getOrCreateBalance($employee->id, $leaveType->id, $currentYear, 'yearly');
+            $cfb->carried_forward_days = 0;
+            $cfb->allocated_days = (float) ($bal['base_allocated_days'] ?? 0);
+            $cfb->extra_days = (float) ($bal['extra_days'] ?? 0);
+            $cfb->used_days = (float) ($bal['used_days'] ?? 0);
+            if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+                $cfb->used_days_adjustment = (float) ($bal['used_days_adjustment'] ?? 0);
+            }
+            $cfb->remaining_days = $leaveType->is_unlimited ? 0 : (float) ($bal['remaining_days'] ?? 0);
+            $cfb->save();
+            return;
+        }
+
+        $cfb = CarryForwardBalance::getOrCreateBalance($employee->id, $leaveType->id, $targetMonth, 'monthly');
+        $cfb->carried_forward_days = (float) ($bal['carried_forward_days'] ?? 0);
+        $cfb->allocated_days = (float) ($bal['base_allocated_days'] ?? 0);
+        $cfb->extra_days = (float) ($bal['extra_days'] ?? 0);
+        $cfb->used_days = (float) ($bal['used_days'] ?? 0);
+        if (CarryForwardBalance::hasUsedDaysAdjustmentColumn()) {
+            $cfb->used_days_adjustment = (float) ($bal['used_days_adjustment'] ?? 0);
+        }
+        $cfb->remaining_days = $leaveType->is_unlimited ? 0 : (float) ($bal['remaining_days'] ?? 0);
+        $cfb->save();
+
+        if ($leaveType->carry_forward_enabled) {
+            $futureBalances = CarryForwardBalance::where('employee_id', $employee->id)
+                ->where('leave_type_id', $leaveType->id)
+                ->where('period_type', 'monthly')
+                ->where('month', '>', $targetMonth)
+                ->orderBy('month', 'asc')
+                ->get();
+
+            foreach ($futureBalances as $fb) {
+                $prevMonth = date('Y-m', strtotime($fb->month . '-01 -1 month'));
+                $fbCarried = CarryForwardBalance::calculateCarryForward($employee->id, $leaveType->id, $prevMonth);
+                $fb->carried_forward_days = $fbCarried;
+                $fb->remaining_days = max(0, ((float) $fb->allocated_days + $fbCarried + (float) $fb->extra_days) - (float) $fb->used_days);
+                $fb->save();
+            }
+        }
+    }
+
+    /**
+     * Fetch detailed breakdown of actual Manage Leave entries and manual adjustments for /leave-details
+     */
+    public function getUsedLeaveBreakdown(Request $request)
+    {
+        if (!\Auth::user()->can('Manage Leave')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Permission denied.'),
+            ], 403);
+        }
+
+        $validator = \Validator::make($request->all(), [
+            'employee_id'   => 'required|integer|exists:employees,id',
+            'leave_type_id' => 'required|integer|exists:leave_types,id',
+            'month'         => 'required|date_format:Y-m',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $creatorId = \Auth::user()->creatorId();
+        $employee = Employee::where('id', $request->input('employee_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+        $leaveType = LeaveType::where('id', $request->input('leave_type_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+
+        if (!$employee || !$leaveType) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Employee or Leave Type not found.'),
+            ], 404);
+        }
+
+        return response()->json(
+            $this->buildBreakdownPayload($employee, $leaveType, $request->input('month'))
+        );
+    }
+
+    /**
+     * Add or update an Approved Manage Leave entry directly from the /leave-details breakdown modal
+     */
+    public function saveLeaveDetailEntry(Request $request)
+    {
+        if (\Auth::user()->type === 'employee' || !\Auth::user()->can('Manage Leave')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Permission denied.'),
+            ], 403);
+        }
+
+        $validator = \Validator::make($request->all(), [
+            'leave_id'         => 'nullable|integer',
+            'employee_id'      => 'required|integer|exists:employees,id',
+            'leave_type_id'    => 'required|integer|exists:leave_types,id',
+            'month'            => 'required|date_format:Y-m',
+            'start_date'       => 'required|date',
+            'end_date'         => 'required|date|after_or_equal:start_date',
+            'total_leave_days' => [
+                'required',
+                'numeric',
+                'min:0.25',
+                'max:365',
+                function ($attribute, $value, $fail) {
+                    $num = (float) $value;
+                    if (abs(($num * 4) - round($num * 4)) > 0.0001) {
+                        $fail(__('Only whole numbers or .25, .5, .75 leave values are allowed.'));
+                    }
+                },
+            ],
+            'half_day_type'    => 'nullable|in:first_half,second_half',
+            'leave_reason'     => 'required|string|max:255',
+            'search'           => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $selectedMonth = $request->input('month');
+        if (strtotime($selectedMonth . '-01') < strtotime('2026-10-01') || strtotime($request->input('start_date')) < strtotime('2026-10-01')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Leaves prior to October 2026 are reset and cannot be added or modified.'),
+            ], 422);
+        }
+
+        $creatorId = \Auth::user()->creatorId();
+        $employee = Employee::where('id', $request->input('employee_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+        $leaveType = LeaveType::where('id', $request->input('leave_type_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+
+        if (!$employee || !$leaveType) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Employee or Leave Type not found.'),
+            ], 404);
+        }
+
+        $leaveId = $request->input('leave_id');
+        $affectedMonths = [date('Y-m', strtotime($request->input('start_date')))];
+
+        if ($leaveId) {
+            $leave = LocalLeave::where('id', $leaveId)
+                ->where('employee_id', $employee->id)
+                ->where('leave_type_id', $leaveType->id)
+                ->where('created_by', $creatorId)
+                ->first();
+            if (!$leave) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => __('Leave entry not found.'),
+                ], 404);
+            }
+            $affectedMonths[] = date('Y-m', strtotime($leave->start_date));
+        } else {
+            $leave = new LocalLeave();
+            $leave->employee_id = $employee->id;
+            $leave->leave_type_id = $leaveType->id;
+            $leave->applied_on = date('Y-m-d');
+            $leave->created_by = $creatorId;
+        }
+
+        $days = round((float) $request->input('total_leave_days'), 2);
+        $isHalfDay = abs($days - 0.5) < 0.001;
+
+        $leave->start_date = $request->input('start_date');
+        $leave->end_date = $isHalfDay ? $request->input('start_date') : $request->input('end_date');
+        $leave->total_leave_days = $days;
+        $leave->leave_duration = $isHalfDay ? 'half_day' : 'full_day';
+        $leave->half_day_type = $isHalfDay ? ($request->input('half_day_type') ?: 'first_half') : null;
+        $leave->leave_reason = trim((string) $request->input('leave_reason'));
+        $leave->status = 'Approved';
+        $leave->save();
+
+        foreach (array_unique($affectedMonths) as $m) {
+            $this->syncCarryForwardBalanceForMonth($employee, $leaveType, $m);
+        }
+
+        $payload = $this->buildBreakdownPayload(
+            $employee,
+            $leaveType,
+            $selectedMonth,
+            (string) $request->input('search', ''),
+            true
+        );
+        $payload['message'] = $leaveId
+            ? __('Leave entry updated successfully.')
+            : __('Leave entry added successfully.');
+
+        return response()->json($payload);
+    }
+
+    /**
+     * Delete an Approved Manage Leave entry directly from the /leave-details breakdown modal
+     */
+    public function deleteLeaveDetailEntry(Request $request)
+    {
+        if (\Auth::user()->type === 'employee' || !\Auth::user()->can('Manage Leave')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Permission denied.'),
+            ], 403);
+        }
+
+        $validator = \Validator::make($request->all(), [
+            'leave_id'      => 'required|integer',
+            'employee_id'   => 'required|integer|exists:employees,id',
+            'leave_type_id' => 'required|integer|exists:leave_types,id',
+            'month'         => 'required|date_format:Y-m',
+            'search'        => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $creatorId = \Auth::user()->creatorId();
+        $employee = Employee::where('id', $request->input('employee_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+        $leaveType = LeaveType::where('id', $request->input('leave_type_id'))
+            ->where('created_by', $creatorId)
+            ->first();
+
+        if (!$employee || !$leaveType) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Employee or Leave Type not found.'),
+            ], 404);
+        }
+
+        $leave = LocalLeave::where('id', $request->input('leave_id'))
+            ->where('employee_id', $employee->id)
+            ->where('leave_type_id', $leaveType->id)
+            ->where('created_by', $creatorId)
+            ->first();
+
+        if (!$leave) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => __('Leave entry not found.'),
+            ], 404);
+        }
+
+        $entryMonth = date('Y-m', strtotime($leave->start_date));
+        $leave->delete();
+
+        $this->syncCarryForwardBalanceForMonth($employee, $leaveType, $entryMonth);
+
+        $payload = $this->buildBreakdownPayload(
+            $employee,
+            $leaveType,
+            $request->input('month'),
+            (string) $request->input('search', ''),
+            true
+        );
+        $payload['message'] = __('Leave entry removed successfully.');
+
+        return response()->json($payload);
     }
     
     /**

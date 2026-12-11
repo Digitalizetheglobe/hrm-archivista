@@ -358,6 +358,35 @@
     tr.row-flash-saved td {
         animation: rowSavedPulse 1.2s ease-out;
     }
+    .used-breakdown-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #64748b;
+        font-size: 10px;
+        cursor: pointer;
+        margin-left: 4px;
+        vertical-align: middle;
+        transition: all 0.15s;
+    }
+    .used-breakdown-btn:hover {
+        background: #fff7ed;
+        border-color: #fdba74;
+        color: #e8590c;
+    }
+    .used-adj-sub {
+        font-size: 11px;
+        font-weight: 600;
+        color: #2563eb;
+    }
+    .swal2-container {
+        z-index: 2060 !important;
+    }
 </style>
 
 {{-- ── FILTER BAR ── --}}
@@ -493,11 +522,22 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td>
-                                <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
-                                @if(isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'])
-                                    <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
-                                @endif
+                            <td class="cell-used">
+                                <div class="d-inline-flex align-items-center">
+                                    <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
+                                    <button type="button" class="used-breakdown-btn" title="{{ __('View & manage leave entries') }}">
+                                        <i class="fas fa-info"></i>
+                                    </button>
+                                </div>
+                                @php
+                                    $showUsedMonthSub = isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'];
+                                    $rawUsedVal = (float) ($leaveBalance['raw_used_days'] ?? $leaveBalance['used_days']);
+                                    $usedAdjVal = (float) ($leaveBalance['used_days_adjustment'] ?? 0);
+                                    $hasUsedAdj = abs($usedAdjVal) > 0.001;
+                                    $adjPrefix = $usedAdjVal > 0 ? '+' : '';
+                                @endphp
+                                <small class="text-muted used-month-sub {{ $showUsedMonthSub ? 'd-block' : 'd-none' }}" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] ?? 0 }} {{ __('this month') }})</small>
+                                <small class="used-adj-sub {{ $hasUsedAdj ? 'd-block' : 'd-none' }}">Actual: {{ $rawUsedVal }} | Adj: {{ $adjPrefix }}{{ $usedAdjVal }}</small>
                             </td>
                             <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
@@ -597,11 +637,22 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td>
-                                <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
-                                @if(isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'])
-                                    <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
-                                @endif
+                            <td class="cell-used">
+                                <div class="d-inline-flex align-items-center">
+                                    <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
+                                    <button type="button" class="used-breakdown-btn" title="{{ __('View & manage leave entries') }}">
+                                        <i class="fas fa-info"></i>
+                                    </button>
+                                </div>
+                                @php
+                                    $showUsedMonthSub = isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'];
+                                    $rawUsedVal = (float) ($leaveBalance['raw_used_days'] ?? $leaveBalance['used_days']);
+                                    $usedAdjVal = (float) ($leaveBalance['used_days_adjustment'] ?? 0);
+                                    $hasUsedAdj = abs($usedAdjVal) > 0.001;
+                                    $adjPrefix = $usedAdjVal > 0 ? '+' : '';
+                                @endphp
+                                <small class="text-muted used-month-sub {{ $showUsedMonthSub ? 'd-block' : 'd-none' }}" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] ?? 0 }} {{ __('this month') }})</small>
+                                <small class="used-adj-sub {{ $hasUsedAdj ? 'd-block' : 'd-none' }}">Actual: {{ $rawUsedVal }} | Adj: {{ $adjPrefix }}{{ $usedAdjVal }}</small>
                             </td>
                             <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
@@ -701,11 +752,22 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td>
-                                <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
-                                @if(isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'])
-                                    <small class="text-muted d-block" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] }} {{ __('this month') }})</small>
-                                @endif
+                            <td class="cell-used">
+                                <div class="d-inline-flex align-items-center">
+                                    <span class="days-value" style="color: #f59e0b;">{{ $leaveBalance['used_days'] }}</span>
+                                    <button type="button" class="used-breakdown-btn" title="{{ __('View & manage leave entries') }}">
+                                        <i class="fas fa-info"></i>
+                                    </button>
+                                </div>
+                                @php
+                                    $showUsedMonthSub = isset($leaveBalance['used_this_month']) && $leaveBalance['used_this_month'] > 0 && $leaveBalance['used_this_month'] != $leaveBalance['used_days'];
+                                    $rawUsedVal = (float) ($leaveBalance['raw_used_days'] ?? $leaveBalance['used_days']);
+                                    $usedAdjVal = (float) ($leaveBalance['used_days_adjustment'] ?? 0);
+                                    $hasUsedAdj = abs($usedAdjVal) > 0.001;
+                                    $adjPrefix = $usedAdjVal > 0 ? '+' : '';
+                                @endphp
+                                <small class="text-muted used-month-sub {{ $showUsedMonthSub ? 'd-block' : 'd-none' }}" style="font-size: 11px;">({{ $leaveBalance['used_this_month'] ?? 0 }} {{ __('this month') }})</small>
+                                <small class="used-adj-sub {{ $hasUsedAdj ? 'd-block' : 'd-none' }}">Actual: {{ $rawUsedVal }} | Adj: {{ $adjPrefix }}{{ $usedAdjVal }}</small>
                             </td>
                             <td class="cell-remaining">
                                 @if($leaveBalance['is_unlimited'])
@@ -750,6 +812,149 @@
 </div>
 @endif
 
+{{-- ── USED LEAVES BREAKDOWN MODAL ── --}}
+<div class="modal fade" id="usedLeavesBreakdownModal" tabindex="-1" aria-labelledby="usedLeavesBreakdownLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius: 14px; border: none; box-shadow: 0 12px 32px rgba(15,23,42,0.18);">
+            <div class="modal-header" style="border-bottom: 1px solid #f1f5f9; padding: 18px 24px;">
+                <div>
+                    <h5 class="modal-title fw-bold" id="usedLeavesBreakdownLabel" style="color: #1e293b; font-size: 16px;">
+                        {{ __('Used Leaves Breakdown') }}
+                    </h5>
+                    <div id="breakdownSubtitle" class="text-muted" style="font-size: 12px; margin-top: 2px;"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="padding: 20px 24px;">
+                <div id="breakdownLoading" class="text-center py-4">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <div class="text-muted mt-2" style="font-size: 13px;">{{ __('Loading leave entries...') }}</div>
+                </div>
+                <div id="breakdownContent" style="display: none;">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 px-3 rounded" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                <div class="text-muted" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">{{ __('Actual (Manage Leave)') }}</div>
+                                <div id="bdRawUsed" class="fw-bold" style="font-size: 18px; color: #334155;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 px-3 rounded" style="background: #eff6ff; border: 1px solid #bfdbfe;">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #1d4ed8;">{{ __('Manual Edit (Adj)') }}</span>
+                                    @if($canEditLeaves)
+                                        <button type="button" id="bdResetAdjBtn" class="btn btn-link p-0 text-decoration-none" style="font-size: 10px; font-weight: 700; color: #dc2626; display: none;" title="{{ __('Reset manual adjustment to 0') }}">{{ __('Reset') }}</button>
+                                    @endif
+                                </div>
+                                <div id="bdAdj" class="fw-bold" style="font-size: 18px; color: #2563eb;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 px-3 rounded" style="background: #fffbeb; border: 1px solid #fde68a;">
+                                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #b45309;">{{ __('Final Used Days') }}</div>
+                                <div id="bdFinalUsed" class="fw-bold" style="font-size: 18px; color: #d97706;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-2 px-3 rounded" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+                                <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #15803d;">{{ __('Remaining Days') }}</div>
+                                <div id="bdRemaining" class="fw-bold" style="font-size: 18px; color: #16a34a;">0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <h6 class="fw-bold mb-0" style="font-size: 13px; color: #475569;">{{ __('Approved Leave Entries (Manage Leave)') }}</h6>
+                        @if($canEditLeaves)
+                            <button type="button" id="bdAddLeaveTopBtn" class="btn btn-sm" style="background: #fff7ed; color: #ea580c; border: 1px solid #fed7aa; font-weight: 600; font-size: 12px; border-radius: 8px; padding: 4px 12px;">
+                                <i class="fas fa-plus me-1"></i>{{ __('Add Leave') }}
+                            </button>
+                        @endif
+                    </div>
+
+                    @if($canEditLeaves)
+                    <div id="bdLeaveFormCard" class="p-3 mb-3 rounded" style="display: none; background: #f8fafc; border: 1.5px solid #fed7aa;">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span id="bdFormTitle" class="fw-bold" style="font-size: 13px; color: #c2410c;">
+                                <i class="fas fa-calendar-plus me-1"></i>{{ __('Add Leave Entry') }}
+                            </span>
+                            <button type="button" id="bdFormCancelX" class="btn-close" style="font-size: 10px;" aria-label="Close"></button>
+                        </div>
+                        <input type="hidden" id="bdEntryId" value="">
+                        <div class="row g-2">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #64748b;">{{ __('Start Date') }}</label>
+                                <input type="date" id="bdStartDate" class="form-control form-control-sm" min="2026-10-01">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #64748b;">{{ __('End Date') }}</label>
+                                <input type="date" id="bdEndDate" class="form-control form-control-sm" min="2026-10-01">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #64748b;">{{ __('Days (0.25 step)') }}</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" id="bdDaysInput" class="form-control form-control-sm" step="0.25" min="0.25" max="365" value="1">
+                                    <button type="button" id="bdHalfDayBtn" class="btn btn-outline-secondary btn-sm" title="{{ __('Set 0.5 Half Day') }}" style="font-size: 11px;">0.5</button>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3" id="bdHalfDayTypeWrap" style="display: none;">
+                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #64748b;">{{ __('Half Day Session') }}</label>
+                                <select id="bdHalfDayType" class="form-select form-select-sm">
+                                    <option value="first_half">{{ __('First Half') }}</option>
+                                    <option value="second_half">{{ __('Second Half') }}</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #64748b;">{{ __('Reason') }}</label>
+                                <input type="text" id="bdReasonInput" class="form-control form-control-sm" maxlength="255" placeholder="{{ __('e.g. Personal work / Medical / Adjusted entry') }}">
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2 mt-2 pt-1">
+                            <button type="button" id="bdFormCancelBtn" class="btn btn-sm btn-light border" style="font-size: 12px;">{{ __('Cancel') }}</button>
+                            <button type="button" id="bdFormSaveBtn" class="btn btn-sm" style="background: #ea580c; color: #fff; font-weight: 600; font-size: 12px;">
+                                <i class="fas fa-check me-1"></i>{{ __('Save Entry') }}
+                            </button>
+                        </div>
+                    </div>
+                    @endif
+
+                    <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 10px;">
+                        <table class="table table-sm mb-0" style="font-size: 13px;">
+                            <thead style="background: #f8fafc;">
+                                <tr>
+                                    <th style="padding: 10px 12px;">{{ __('Date(s)') }}</th>
+                                    <th style="padding: 10px 12px;">{{ __('Duration') }}</th>
+                                    <th style="padding: 10px 12px;">{{ __('Days') }}</th>
+                                    <th style="padding: 10px 12px;">{{ __('Reason') }}</th>
+                                    @if($canEditLeaves)
+                                        <th style="padding: 10px 12px; text-align: right;">{{ __('Action') }}</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody id="breakdownEntriesBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between" style="border-top: 1px solid #f1f5f9; padding: 12px 24px;">
+                <div>
+                    <a href="{{ route('leave.index') }}" class="btn btn-sm btn-link text-muted text-decoration-none ps-0" style="font-size: 12px;">
+                        <i class="fas fa-external-link-alt me-1"></i>{{ __('Full Manage Leave Page') }}
+                    </a>
+                </div>
+                <div class="d-flex gap-2">
+                    @if($canEditLeaves)
+                        <button type="button" id="bdOpenManagePopupBtn" class="btn btn-sm btn-outline-primary">
+                            <i class="fas fa-plus-circle me-1"></i>{{ __('Manage / Add Leave') }}
+                        </button>
+                    @endif
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">{{ __('Close') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -773,6 +978,91 @@
         }
     }
 
+    function formatLeaveNum(val) {
+        const n = parseFloat(val);
+        if (isNaN(n)) return '0';
+        return Number.isInteger(n) ? String(n) : String(parseFloat(n.toFixed(2)));
+    }
+
+    function applyRowBalanceUpdate(row, data) {
+        if (!row || !data) return;
+
+        const allocSpan = row.querySelector('.cell-allocated .editable-leave-val');
+        if (allocSpan && data.allocated_days !== undefined) {
+            const fmtAlloc = formatLeaveNum(data.allocated_days);
+            allocSpan.setAttribute('data-value', fmtAlloc);
+            const numEl = allocSpan.querySelector('.val-num');
+            if (numEl) numEl.textContent = fmtAlloc;
+        }
+
+        const usedSpan = row.querySelector('.cell-used .editable-leave-val');
+        if (usedSpan && data.used_days !== undefined) {
+            const fmtUsed = formatLeaveNum(data.used_days);
+            usedSpan.setAttribute('data-value', fmtUsed);
+            const numEl = usedSpan.querySelector('.val-num');
+            if (numEl) numEl.textContent = fmtUsed;
+        } else {
+            const staticUsed = row.querySelector('.cell-used .days-value');
+            if (staticUsed && data.used_days !== undefined) {
+                staticUsed.textContent = formatLeaveNum(data.used_days);
+            }
+        }
+
+        const usedSub = row.querySelector('.cell-used .used-month-sub');
+        if (usedSub) {
+            const mUsed = parseFloat(data.used_this_month || 0);
+            const tUsed = parseFloat(data.used_days || 0);
+            if (mUsed > 0 && mUsed !== tUsed) {
+                usedSub.textContent = '(' + formatLeaveNum(mUsed) + ' this month)';
+                usedSub.classList.remove('d-none');
+                usedSub.classList.add('d-block');
+            } else {
+                usedSub.classList.remove('d-block');
+                usedSub.classList.add('d-none');
+            }
+        }
+
+        const adjSub = row.querySelector('.cell-used .used-adj-sub');
+        if (adjSub) {
+            const rawVal = parseFloat(data.raw_used_days || 0);
+            const adjVal = parseFloat(data.used_days_adjustment || 0);
+            if (Math.abs(adjVal) > 0.001) {
+                const sign = adjVal > 0 ? '+' : '';
+                adjSub.textContent = 'Actual: ' + formatLeaveNum(rawVal) + ' | Adj: ' + sign + formatLeaveNum(adjVal);
+                adjSub.classList.remove('d-none');
+                adjSub.classList.add('d-block');
+            } else {
+                adjSub.classList.remove('d-block');
+                adjSub.classList.add('d-none');
+            }
+        }
+
+        const remSpan = row.querySelector('.cell-remaining .editable-leave-val');
+        if (remSpan && !data.is_unlimited && data.remaining_days !== undefined) {
+            const fmtRem = formatLeaveNum(data.remaining_days);
+            remSpan.setAttribute('data-value', fmtRem);
+            const numEl = remSpan.querySelector('.val-num');
+            if (numEl) numEl.textContent = fmtRem;
+            remSpan.classList.remove('text-success', 'text-danger');
+            remSpan.classList.add(parseFloat(data.remaining_days) > 0 ? 'text-success' : 'text-danger');
+        }
+
+        if (data.summary) {
+            const elTotal = document.getElementById('stat-total-leaves');
+            const elCredited = document.getElementById('stat-credited-leaves');
+            const elUsed = document.getElementById('stat-used-leaves');
+            const elRem = document.getElementById('stat-remaining-leaves');
+            if (elTotal) elTotal.textContent = formatLeaveNum(data.summary.total_leaves);
+            if (elCredited) elCredited.textContent = formatLeaveNum(data.summary.credited_leaves);
+            if (elUsed) elUsed.textContent = formatLeaveNum(data.summary.used_leaves);
+            if (elRem) elRem.textContent = formatLeaveNum(data.summary.remaining_leaves);
+        }
+
+        row.classList.remove('row-flash-saved');
+        void row.offsetWidth;
+        row.classList.add('row-flash-saved');
+    }
+
     @if($canEditLeaves)
     (function () {
         const updateUrl = @json(route('leave.details.update_balance'));
@@ -784,11 +1074,7 @@
             }
         }
 
-        function formatNum(val) {
-            const n = parseFloat(val);
-            if (isNaN(n)) return '0';
-            return Number.isInteger(n) ? String(n) : String(parseFloat(n.toFixed(2)));
-        }
+        const formatNum = formatLeaveNum;
 
         function closeEditor(editorEl) {
             if (!editorEl) return;
@@ -933,43 +1219,7 @@
                 })
                 .then(function (data) {
                     closeEditor(editor);
-
-                    // Update Allocated cell on this row
-                    const allocSpan = row.querySelector('.cell-allocated .editable-leave-val');
-                    if (allocSpan) {
-                        const fmtAlloc = formatNum(data.allocated_days);
-                        allocSpan.setAttribute('data-value', fmtAlloc);
-                        const numEl = allocSpan.querySelector('.val-num');
-                        if (numEl) numEl.textContent = fmtAlloc;
-                    }
-
-                    // Update Remaining cell on this row
-                    const remSpan = row.querySelector('.cell-remaining .editable-leave-val');
-                    if (remSpan) {
-                        const fmtRem = formatNum(data.remaining_days);
-                        remSpan.setAttribute('data-value', fmtRem);
-                        const numEl = remSpan.querySelector('.val-num');
-                        if (numEl) numEl.textContent = fmtRem;
-                        remSpan.classList.remove('text-success', 'text-danger');
-                        remSpan.classList.add(parseFloat(data.remaining_days) > 0 ? 'text-success' : 'text-danger');
-                    }
-
-                    // Update top 4 Stat Cards
-                    if (data.summary) {
-                        const elTotal = document.getElementById('stat-total-leaves');
-                        const elCredited = document.getElementById('stat-credited-leaves');
-                        const elUsed = document.getElementById('stat-used-leaves');
-                        const elRem = document.getElementById('stat-remaining-leaves');
-                        if (elTotal) elTotal.textContent = formatNum(data.summary.total_leaves);
-                        if (elCredited) elCredited.textContent = formatNum(data.summary.credited_leaves);
-                        if (elUsed) elUsed.textContent = formatNum(data.summary.used_leaves);
-                        if (elRem) elRem.textContent = formatNum(data.summary.remaining_leaves);
-                    }
-
-                    row.classList.remove('row-flash-saved');
-                    void row.offsetWidth;
-                    row.classList.add('row-flash-saved');
-
+                    applyRowBalanceUpdate(row, data);
                     notifyUser('Success', data.message || 'Leave balance updated.', 'success');
                 })
                 .catch(function (err) {
@@ -1004,5 +1254,472 @@
         });
     })();
     @endif
+
+    // Used Leaves Breakdown + In-Modal Add/Edit/Delete Handler
+    (function () {
+        const breakdownUrl = @json(route('leave.details.used_breakdown'));
+        const saveEntryUrl = @json(route('leave.details.save_entry'));
+        const deleteEntryUrl = @json(route('leave.details.delete_entry'));
+        const csrfToken = @json(csrf_token());
+        const canEdit = @json($canEditLeaves);
+
+        const formatNumBd = formatLeaveNum;
+        let currentState = { row: null, empId: null, ltId: null, month: null, entries: [] };
+
+        function notifyBd(title, message, type) {
+            if (typeof show_toastr === 'function') {
+                show_toastr(title, message, type);
+            } else if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    target: document.getElementById('usedLeavesBreakdownModal') || document.body,
+                    title: title,
+                    text: message,
+                    icon: type === 'error' ? 'error' : 'success',
+                    confirmButtonText: 'OK'
+                });
+            } else if (type === 'error') {
+                alert(message);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        function calcBusinessDaysClient(startStr, endStr) {
+            if (!startStr || !endStr || startStr > endStr) return 1;
+            const partsS = startStr.split('-').map(Number);
+            const partsE = endStr.split('-').map(Number);
+            let cur = new Date(partsS[0], partsS[1] - 1, partsS[2]);
+            const end = new Date(partsE[0], partsE[1] - 1, partsE[2]);
+            let days = 0;
+            while (cur <= end) {
+                const dow = cur.getDay(); // 0 Sun, 6 Sat
+                const dom = cur.getDate();
+                const isSecond = dom >= 8 && dom <= 14;
+                const isFourth = dom >= 22 && dom <= 28;
+                if (dow !== 0 && !(dow === 6 && (isSecond || isFourth))) {
+                    days++;
+                }
+                cur.setDate(cur.getDate() + 1);
+            }
+            return Math.max(1, days);
+        }
+
+        function updateHalfDaySessionVisibility() {
+            const daysInput = document.getElementById('bdDaysInput');
+            const wrap = document.getElementById('bdHalfDayTypeWrap');
+            if (!daysInput || !wrap) return;
+            const val = parseFloat(daysInput.value);
+            wrap.style.display = (!isNaN(val) && Math.abs(val - 0.5) < 0.001) ? 'block' : 'none';
+        }
+
+        function hideEntryForm() {
+            const card = document.getElementById('bdLeaveFormCard');
+            if (card) card.style.display = 'none';
+        }
+
+        function openEntryForm(entry) {
+            if (!canEdit) return;
+            const card = document.getElementById('bdLeaveFormCard');
+            const titleEl = document.getElementById('bdFormTitle');
+            const idEl = document.getElementById('bdEntryId');
+            const startEl = document.getElementById('bdStartDate');
+            const endEl = document.getElementById('bdEndDate');
+            const daysEl = document.getElementById('bdDaysInput');
+            const halfTypeEl = document.getElementById('bdHalfDayType');
+            const reasonEl = document.getElementById('bdReasonInput');
+
+            const defaultDate = (currentState.month || '2026-12') + '-01';
+            if (entry) {
+                titleEl.innerHTML = '<i class="fas fa-pen me-1"></i>' + @json(__('Edit Leave Entry'));
+                idEl.value = entry.id;
+                startEl.value = entry.start_date_raw || defaultDate;
+                endEl.value = entry.end_date_raw || entry.start_date_raw || defaultDate;
+                daysEl.value = formatNumBd(entry.days);
+                halfTypeEl.value = entry.half_day_type || 'first_half';
+                reasonEl.value = entry.reason && entry.reason !== '—' ? entry.reason : '';
+            } else {
+                titleEl.innerHTML = '<i class="fas fa-calendar-plus me-1"></i>' + @json(__('Add Leave Entry'));
+                idEl.value = '';
+                startEl.value = defaultDate;
+                endEl.value = defaultDate;
+                daysEl.value = calcBusinessDaysClient(defaultDate, defaultDate);
+                halfTypeEl.value = 'first_half';
+                reasonEl.value = '';
+            }
+
+            updateHalfDaySessionVisibility();
+            card.style.display = 'block';
+            startEl.focus();
+        }
+
+        function renderBreakdownData(data) {
+            currentState.entries = data.entries || [];
+            currentState.rawUsedDays = parseFloat(data.raw_used_days || 0);
+            document.getElementById('breakdownSubtitle').textContent =
+                data.employee_name + ' — ' + data.leave_type_title + ' (' + data.period_label + ')';
+            document.getElementById('bdRawUsed').textContent = formatNumBd(data.raw_used_days);
+            const adjNum = parseFloat(data.used_days_adjustment || 0);
+            document.getElementById('bdAdj').textContent = (adjNum > 0 ? '+' : '') + formatNumBd(adjNum);
+            const resetAdjBtn = document.getElementById('bdResetAdjBtn');
+            if (resetAdjBtn) {
+                resetAdjBtn.style.display = (canEdit && Math.abs(adjNum) > 0.001) ? 'inline-block' : 'none';
+            }
+            document.getElementById('bdFinalUsed').textContent = formatNumBd(data.used_days);
+            document.getElementById('bdRemaining').textContent = data.is_unlimited ? 'Unlimited' : formatNumBd(data.remaining_days);
+
+            const tbodyEl = document.getElementById('breakdownEntriesBody');
+            const colSpan = canEdit ? 5 : 4;
+
+            if (!currentState.entries.length) {
+                tbodyEl.innerHTML = '<tr><td colspan="' + colSpan + '" class="text-center text-muted py-3">No approved leave entries found in Manage Leave for this period.</td></tr>';
+                return;
+            }
+
+            tbodyEl.innerHTML = currentState.entries.map(function (item) {
+                const dateTxt = item.start_date === item.end_date
+                    ? escapeHtml(item.start_date)
+                    : escapeHtml(item.start_date + ' to ' + item.end_date);
+                const actionTd = canEdit
+                    ? '<td style="padding: 9px 12px; text-align: right; white-space: nowrap;">' +
+                        '<button type="button" class="btn btn-sm bd-edit-entry-btn me-1" data-entry-id="' + item.id + '" title="Edit / Reduce Leave" style="background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 2px 7px; border-radius: 6px; font-size: 11px;">' +
+                            '<i class="fas fa-pen"></i>' +
+                        '</button>' +
+                        '<button type="button" class="btn btn-sm bd-delete-entry-btn" data-entry-id="' + item.id + '" title="Delete Entry" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 2px 7px; border-radius: 6px; font-size: 11px;">' +
+                            '<i class="fas fa-trash"></i>' +
+                        '</button>' +
+                      '</td>'
+                    : '';
+
+                return '<tr>' +
+                    '<td style="padding: 9px 12px; white-space: nowrap;">' + dateTxt + '</td>' +
+                    '<td style="padding: 9px 12px; white-space: nowrap;">' + escapeHtml(item.duration) + '</td>' +
+                    '<td style="padding: 9px 12px; font-weight: 700; color: #d97706;">' + formatNumBd(item.days) + '</td>' +
+                    '<td style="padding: 9px 12px; color: #475569;">' + escapeHtml(item.reason) + '</td>' +
+                    actionTd +
+                    '</tr>';
+            }).join('');
+        }
+
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.used-breakdown-btn');
+            if (!btn) return;
+
+            const row = btn.closest('.leave-balance-row');
+            if (!row) return;
+
+            const empId = row.getAttribute('data-employee-id');
+            const ltId = row.getAttribute('data-leave-type-id');
+            const month = document.getElementById('month_filter') ? document.getElementById('month_filter').value : @json($selectedMonth);
+
+            currentState = { row: row, empId: empId, ltId: ltId, month: month, entries: [] };
+            hideEntryForm();
+
+            const modalEl = document.getElementById('usedLeavesBreakdownModal');
+            const loadingEl = document.getElementById('breakdownLoading');
+            const contentEl = document.getElementById('breakdownContent');
+            const subtitleEl = document.getElementById('breakdownSubtitle');
+            const tbodyEl = document.getElementById('breakdownEntriesBody');
+
+            loadingEl.style.display = 'block';
+            contentEl.style.display = 'none';
+            subtitleEl.textContent = '';
+            tbodyEl.innerHTML = '';
+
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            } else if (window.jQuery && jQuery(modalEl).modal) {
+                jQuery(modalEl).modal('show');
+            }
+
+            const params = new URLSearchParams({
+                employee_id: empId,
+                leave_type_id: ltId,
+                month: month
+            });
+
+            fetch(breakdownUrl + '?' + params.toString(), {
+                headers: { 'Accept': 'application/json' }
+            })
+            .then(async function (res) {
+                const data = await res.json().catch(function () { return {}; });
+                if (!res.ok || data.status !== 'success') {
+                    throw new Error(data.message || 'Failed to load breakdown.');
+                }
+                return data;
+            })
+            .then(function (data) {
+                renderBreakdownData(data);
+                loadingEl.style.display = 'none';
+                contentEl.style.display = 'block';
+            })
+            .catch(function (err) {
+                loadingEl.style.display = 'none';
+                contentEl.style.display = 'block';
+                const colSpan = canEdit ? 5 : 4;
+                tbodyEl.innerHTML = '<tr><td colspan="' + colSpan + '" class="text-center text-danger py-3">' + escapeHtml(err.message || 'Error loading leave details.') + '</td></tr>';
+            });
+        });
+
+        if (canEdit) {
+            const addTopBtn = document.getElementById('bdAddLeaveTopBtn');
+            const addFooterBtn = document.getElementById('bdOpenManagePopupBtn');
+            const cancelBtn = document.getElementById('bdFormCancelBtn');
+            const cancelX = document.getElementById('bdFormCancelX');
+            const saveBtn = document.getElementById('bdFormSaveBtn');
+            const startEl = document.getElementById('bdStartDate');
+            const endEl = document.getElementById('bdEndDate');
+            const daysEl = document.getElementById('bdDaysInput');
+            const halfBtn = document.getElementById('bdHalfDayBtn');
+            const resetAdjBtn = document.getElementById('bdResetAdjBtn');
+            const updateBalanceUrl = @json(route('leave.details.update_balance'));
+
+            if (resetAdjBtn) {
+                resetAdjBtn.addEventListener('click', function () {
+                    const search = document.getElementById('employee_search') ? document.getElementById('employee_search').value : '';
+                    resetAdjBtn.disabled = true;
+                    fetch(updateBalanceUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({
+                            employee_id: currentState.empId,
+                            leave_type_id: currentState.ltId,
+                            month: currentState.month,
+                            field: 'used',
+                            value: currentState.rawUsedDays || 0,
+                            search: search
+                        })
+                    })
+                    .then(async function (res) {
+                        const data = await res.json().catch(function () { return {}; });
+                        if (!res.ok || data.status !== 'success') {
+                            throw new Error(data.message || 'Failed to reset manual adjustment.');
+                        }
+                        return data;
+                    })
+                    .then(function (data) {
+                        applyRowBalanceUpdate(currentState.row, data);
+                        return fetch(breakdownUrl + '?' + new URLSearchParams({
+                            employee_id: currentState.empId,
+                            leave_type_id: currentState.ltId,
+                            month: currentState.month
+                        }).toString(), { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); });
+                    })
+                    .then(function (bdData) {
+                        if (bdData && bdData.status === 'success') {
+                            renderBreakdownData(bdData);
+                        }
+                        notifyBd('Success', 'Manual adjustment reset to 0.', 'success');
+                    })
+                    .catch(function (err) {
+                        notifyBd('Error', err.message || 'Failed to reset manual adjustment.', 'error');
+                    })
+                    .finally(function () {
+                        resetAdjBtn.disabled = false;
+                    });
+                });
+            }
+
+            if (addTopBtn) addTopBtn.addEventListener('click', function () { openEntryForm(null); });
+            if (addFooterBtn) addFooterBtn.addEventListener('click', function () { openEntryForm(null); });
+            if (cancelBtn) cancelBtn.addEventListener('click', hideEntryForm);
+            if (cancelX) cancelX.addEventListener('click', hideEntryForm);
+
+            if (startEl && endEl && daysEl) {
+                startEl.addEventListener('change', function () {
+                    if (!endEl.value || endEl.value < startEl.value) {
+                        endEl.value = startEl.value;
+                    }
+                    daysEl.value = calcBusinessDaysClient(startEl.value, endEl.value);
+                    updateHalfDaySessionVisibility();
+                });
+                endEl.addEventListener('change', function () {
+                    if (endEl.value && startEl.value && endEl.value < startEl.value) {
+                        endEl.value = startEl.value;
+                    }
+                    daysEl.value = calcBusinessDaysClient(startEl.value, endEl.value);
+                    updateHalfDaySessionVisibility();
+                });
+                daysEl.addEventListener('input', updateHalfDaySessionVisibility);
+            }
+
+            if (halfBtn && startEl && endEl && daysEl) {
+                halfBtn.addEventListener('click', function () {
+                    if (startEl.value) endEl.value = startEl.value;
+                    daysEl.value = '0.5';
+                    updateHalfDaySessionVisibility();
+                });
+            }
+
+            if (saveBtn) {
+                saveBtn.addEventListener('click', function () {
+                    const entryId = document.getElementById('bdEntryId').value;
+                    const startDate = startEl.value;
+                    const endDate = endEl.value;
+                    const days = parseFloat(daysEl.value);
+                    const halfDayType = document.getElementById('bdHalfDayType').value;
+                    const reason = document.getElementById('bdReasonInput').value.trim();
+                    const search = document.getElementById('employee_search') ? document.getElementById('employee_search').value : '';
+
+                    if (!startDate || !endDate) {
+                        notifyBd('Error', 'Please select start and end dates.', 'error');
+                        return;
+                    }
+                    if (endDate < startDate) {
+                        notifyBd('Error', 'End date must be on or after start date.', 'error');
+                        return;
+                    }
+                    if (isNaN(days) || days < 0.25 || Math.abs(days * 4 - Math.round(days * 4)) > 1e-6) {
+                        notifyBd('Error', 'Days must be at least 0.25 and a multiple of 0.25 (e.g. 0.5, 1, 1.5).', 'error');
+                        return;
+                    }
+                    if (!reason) {
+                        notifyBd('Error', 'Please enter a leave reason.', 'error');
+                        document.getElementById('bdReasonInput').focus();
+                        return;
+                    }
+
+                    saveBtn.disabled = true;
+                    const origHtml = saveBtn.innerHTML;
+                    saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Saving...';
+
+                    fetch(saveEntryUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({
+                            leave_id: entryId || null,
+                            employee_id: currentState.empId,
+                            leave_type_id: currentState.ltId,
+                            month: currentState.month,
+                            start_date: startDate,
+                            end_date: endDate,
+                            total_leave_days: days,
+                            half_day_type: Math.abs(days - 0.5) < 0.001 ? halfDayType : null,
+                            leave_reason: reason,
+                            search: search
+                        })
+                    })
+                    .then(async function (res) {
+                        const data = await res.json().catch(function () { return {}; });
+                        if (!res.ok || data.status !== 'success') {
+                            throw new Error(data.message || 'Failed to save leave entry.');
+                        }
+                        return data;
+                    })
+                    .then(function (data) {
+                        hideEntryForm();
+                        renderBreakdownData(data);
+                        applyRowBalanceUpdate(currentState.row, data);
+                        notifyBd('Success', data.message || 'Leave entry saved.', 'success');
+                    })
+                    .catch(function (err) {
+                        notifyBd('Error', err.message || 'Failed to save leave entry.', 'error');
+                    })
+                    .finally(function () {
+                        saveBtn.disabled = false;
+                        saveBtn.innerHTML = origHtml;
+                    });
+                });
+            }
+
+            document.getElementById('breakdownEntriesBody').addEventListener('click', function (e) {
+                const editBtn = e.target.closest('.bd-edit-entry-btn');
+                if (editBtn) {
+                    const entryId = parseInt(editBtn.getAttribute('data-entry-id'), 10);
+                    const found = currentState.entries.find(function (it) { return parseInt(it.id, 10) === entryId; });
+                    if (found) openEntryForm(found);
+                    return;
+                }
+
+                const delBtn = e.target.closest('.bd-delete-entry-btn');
+                if (delBtn) {
+                    const entryId = parseInt(delBtn.getAttribute('data-entry-id'), 10);
+                    const found = currentState.entries.find(function (it) { return parseInt(it.id, 10) === entryId; });
+                    const dateTxt = found
+                        ? (found.start_date === found.end_date ? found.start_date : found.start_date + ' to ' + found.end_date)
+                        : '';
+                    const daysTxt = found ? (formatNumBd(found.days) + ' day' + (parseFloat(found.days) === 1 ? '' : 's')) : '';
+                    const detailHtml = found
+                        ? '<div style="font-size:13px;color:#475569;margin-top:4px;"><strong>' + escapeHtml(dateTxt) + '</strong> (' + escapeHtml(daysTxt) + ')<br><span style="font-size:12px;color:#64748b;">Actual Used Days will update immediately.</span></div>'
+                        : 'Actual Used Days will update immediately.';
+
+                    const executeDelete = function () {
+                        delBtn.disabled = true;
+                        const search = document.getElementById('employee_search') ? document.getElementById('employee_search').value : '';
+
+                        fetch(deleteEntryUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken
+                            },
+                            body: JSON.stringify({
+                                leave_id: entryId,
+                                employee_id: currentState.empId,
+                                leave_type_id: currentState.ltId,
+                                month: currentState.month,
+                                search: search
+                            })
+                        })
+                        .then(async function (res) {
+                            const data = await res.json().catch(function () { return {}; });
+                            if (!res.ok || data.status !== 'success') {
+                                throw new Error(data.message || 'Failed to delete leave entry.');
+                            }
+                            return data;
+                        })
+                        .then(function (data) {
+                            hideEntryForm();
+                            renderBreakdownData(data);
+                            applyRowBalanceUpdate(currentState.row, data);
+                            notifyBd('Success', data.message || 'Leave entry deleted.', 'success');
+                        })
+                        .catch(function (err) {
+                            delBtn.disabled = false;
+                            notifyBd('Error', err.message || 'Failed to delete leave entry.', 'error');
+                        });
+                    };
+
+                    if (typeof Swal !== 'undefined') {
+                        const modalEl = document.getElementById('usedLeavesBreakdownModal');
+                        Swal.fire({
+                            target: modalEl || document.body,
+                            title: 'Remove Leave Entry?',
+                            html: detailHtml,
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonText: 'Yes, Remove',
+                            cancelButtonText: 'Cancel',
+                            reverseButtons: true,
+                            buttonsStyling: false,
+                            customClass: {
+                                popup: 'rounded-4 shadow-lg',
+                                confirmButton: 'btn btn-danger px-4 ms-2',
+                                cancelButton: 'btn btn-light border px-4'
+                            }
+                        }).then(function (result) {
+                            if (result.isConfirmed) {
+                                executeDelete();
+                            }
+                        });
+                    } else if (confirm('Remove this leave entry? Actual Used Days will update immediately.')) {
+                        executeDelete();
+                    }
+                }
+            });
+        }
+    })();
 </script>
 @endpush
