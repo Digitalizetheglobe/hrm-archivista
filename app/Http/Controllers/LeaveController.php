@@ -1666,7 +1666,7 @@ class LeaveController extends Controller
             'leave_type' => $leaveType,
             'base_allocated_days' => round((float) $allocatedDays, 2),
             'extra_days' => round((float) $extraDays, 2),
-            'allocated_days' => round((float) ($allocatedDays + $extraDays), 2),
+            'allocated_days' => round((float) max(0, $allocatedDays + $extraDays), 2),
             'carried_forward_days' => round((float) $carriedForwardDays, 2),
             'used_days' => round((float) $usedDays, 2),
             'used_this_month' => round((float) $usedDaysThisMonth, 2),
@@ -1699,8 +1699,8 @@ class LeaveController extends Controller
                 'max:999',
                 function ($attribute, $value, $fail) {
                     $num = (float) $value;
-                    if (abs(($num * 2) - round($num * 2)) > 0.0001) {
-                        $fail(__('Only whole numbers or .5 half-days are allowed (e.g. 0, 0.5, 1, 1.5, 2).'));
+                    if (abs(($num * 4) - round($num * 4)) > 0.0001) {
+                        $fail(__('Only whole numbers or .25, .5, .75 leave values are allowed (e.g. 0, 0.5, 1, 1.25, 1.5, 1.75, 2).'));
                     }
                 },
             ],

@@ -821,14 +821,14 @@
             const input = document.createElement('input');
             input.type = 'number';
             input.className = 'inline-leave-input';
-            input.step = '0.5';
+            input.step = '0.25';
             input.min = '0';
             input.max = '999';
             input.value = formatNum(currentVal);
 
             const errMsg = document.createElement('div');
             errMsg.className = 'inline-leave-err';
-            errMsg.textContent = 'Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)';
+            errMsg.textContent = 'Only whole or .25, .5, .75 allowed';
 
             const saveBtn = document.createElement('button');
             saveBtn.type = 'button';
@@ -852,11 +852,11 @@
             input.focus();
             input.select();
 
-            function isValidHalfStep(str) {
+            function isValidQuarterStep(str) {
                 if (!str) return false;
-                if (!/^(\d+(\.(0|00|5|50))?|\.(5|50))$/.test(str)) return false;
+                if (!/^(\d+(\.(0|00|25|5|50|75))?|\.(25|5|50|75))$/.test(str)) return false;
                 const n = parseFloat(str);
-                return !isNaN(n) && n >= 0 && n <= 999 && Math.abs(n * 2 - Math.round(n * 2)) < 1e-6;
+                return !isNaN(n) && n >= 0 && n <= 999 && Math.abs(n * 4 - Math.round(n * 4)) < 1e-6;
             }
 
             function showInlineError(msg) {
@@ -870,7 +870,7 @@
                 errMsg.style.display = 'none';
             }
 
-            let lastAllowedVal = isValidHalfStep(input.value) ? input.value : '';
+            let lastAllowedVal = isValidQuarterStep(input.value) ? input.value : '';
 
             input.addEventListener('input', function () {
                 const v = input.value.trim();
@@ -879,10 +879,10 @@
                     clearInlineError();
                     return;
                 }
-                // Block any fractional part other than .0 or .5 immediately while typing (e.g. block 3.3)
-                if (!/^\d*(\.(0|5)?)?$/.test(v)) {
+                // Allow typing towards .0, .25, .5, .75 while immediately blocking invalid decimals like 3.3, 3.1, 1.23
+                if (!/^\d*(\.([05]0?|25?|75?)?)?$/.test(v)) {
                     input.value = lastAllowedVal;
-                    showInlineError('Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)');
+                    showInlineError('Only whole or .25, .5, .75 allowed');
                     return;
                 }
                 lastAllowedVal = v;
@@ -892,10 +892,10 @@
             function saveValue() {
                 const rawVal = input.value.trim();
                 const parsed = parseFloat(rawVal);
-                if (!isValidHalfStep(rawVal)) {
+                if (!isValidQuarterStep(rawVal)) {
                     input.focus();
-                    const msg = 'Only whole numbers or .5 half-days are allowed (e.g. 0, 0.5, 1, 1.5, 2).';
-                    showInlineError('Only whole or .5 allowed (e.g. 0.5, 1, 1.5, 2)');
+                    const msg = 'Only whole numbers or .25, .5, .75 values are allowed (e.g. 0, 0.5, 1, 1.25, 1.5, 1.75).';
+                    showInlineError('Only whole or .25, .5, .75 allowed');
                     notifyUser('Error', msg, 'error');
                     return;
                 }
